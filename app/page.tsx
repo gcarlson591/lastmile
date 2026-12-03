@@ -85,6 +85,16 @@ export default function Page() {
   const [destinationSuggestionsOpen, setDestinationSuggestionsOpen] = useState(false)
   const [startHighlight, setStartHighlight] = useState(-1)
   const [destinationHighlight, setDestinationHighlight] = useState(-1)
+  const [desktopPanelsOpen, setDesktopPanelsOpen] = useState(true)
+
+  useEffect(() => {
+    const desktopQuery = window.matchMedia('(min-width: 760px)')
+    const updateDesktopPanels = () => setDesktopPanelsOpen(desktopQuery.matches)
+
+    updateDesktopPanels()
+    desktopQuery.addEventListener('change', updateDesktopPanels)
+    return () => desktopQuery.removeEventListener('change', updateDesktopPanels)
+  }, [])
 
   const {
     data: campusBuildings = [],
@@ -238,7 +248,7 @@ export default function Page() {
           <p>{activeTab === 'Routes' ? 'Your saved and recent campus routes' : 'Find the best accessible routes across campus'}</p>
           {activeTab !== 'Routes' && (
             <>
-              <details className="create-route-disclosure">
+              <details className="create-route-disclosure" open={desktopPanelsOpen}>
                 <summary>Create route</summary>
               <form className="create-route-form" onSubmit={generateRoute} aria-label="Create a campus route">
                 <div className="route-form-heading"><h2>Create route</h2><select id="route-mode" aria-label="Route type" value={routeMode} onChange={(event) => setRouteMode(event.target.value as RouteMode)}><option value="walking">Walking</option><option value="lime-device">Lime device</option></select></div>
@@ -261,7 +271,7 @@ export default function Page() {
           )}
         </section>
         {activeTab === 'Routes' && (
-          <details className="prototype-bottom-sheet routes-sheet" aria-label="Saved and recent routes">
+          <details className="prototype-bottom-sheet routes-sheet" aria-label="Saved and recent routes" open={desktopPanelsOpen}>
             <summary className="sheet-heading"><div><p className="section-label">ROUTE LIBRARY</p><h2>Your routes</h2></div></summary>
             <div className="route-list-scroll">
               <div className="route-group">

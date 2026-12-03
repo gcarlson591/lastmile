@@ -1170,11 +1170,6 @@ input:focus-visible {
 }
 
 @media (min-width: 760px) {
-  .create-route-disclosure:not([open]) > :not(summary),
-  .routes-sheet:not([open]) > :not(summary) {
-    display: revert;
-  }
-
   .routes-sheet > summary {
     display: none;
   }
