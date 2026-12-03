@@ -78,6 +78,10 @@ input:focus-visible {
   background: var(--white);
 }
 
+.mobile-brand {
+  display: none;
+}
+
 .prototype-nav {
   display: flex;
   align-items: center;
@@ -137,6 +141,10 @@ input:focus-visible {
   margin: 6px 0 14px;
   color: var(--muted);
   font-size: 11px;
+}
+
+.create-route-disclosure > summary {
+  display: none;
 }
 
 .create-route-form {
@@ -737,6 +745,36 @@ input:focus-visible {
     flex: 0 0 auto;
   }
 
+  .prototype-header {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .mobile-brand {
+    display: block;
+    flex: 0 0 auto;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.1;
+    letter-spacing: -.03em;
+    white-space: nowrap;
+  }
+
+  .prototype-nav {
+    gap: 4px;
+  }
+
+  .nav-pill {
+    padding: 7px 7px;
+    gap: 4px;
+    font-size: 9px;
+  }
+
+  .nav-pill svg {
+    width: 11px;
+    height: 11px;
+  }
+
   .prototype-intro {
     order: 2;
     width: 100%;
@@ -751,11 +789,35 @@ input:focus-visible {
   }
 
   .prototype-intro h1 {
+    display: none;
+  }
+
+  .create-route-disclosure {
+    background: white;
+  }
+
+  .create-route-disclosure > summary {
     display: block;
-    margin: 0 0 5px;
-    font-size: 16px;
-    line-height: 1.2;
-    letter-spacing: -.02em;
+    min-height: 40px;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--navy);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .create-route-disclosure[open] > summary {
+    margin-bottom: 6px;
+  }
+
+  .create-route-disclosure .create-route-form {
+    margin-top: 0;
+  }
+
+  .create-route-disclosure:not([open]) .route-preview {
+    display: none;
   }
 
   .prototype-map-section {
@@ -1079,6 +1141,15 @@ input:focus-visible {
 }
 
 @media (min-width: 760px) {
+  .create-route-disclosure:not([open]) > :not(summary),
+  .routes-sheet:not([open]) > :not(summary) {
+    display: revert;
+  }
+
+  .routes-sheet > summary {
+    display: none;
+  }
+
   .routes-sheet {
     flex: 1 1 auto;
     overflow: hidden;
