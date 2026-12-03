@@ -210,6 +210,7 @@ export default function Page() {
   return (
     <main className="prototype-shell">
       <header className="prototype-header">
+        <h1 className="mobile-brand">Last Mile Navigator</h1>
         <nav className="prototype-nav" aria-label="Primary navigation">
           {[
             { label: 'Home', icon: HomeIcon },
@@ -237,31 +238,31 @@ export default function Page() {
           <p>{activeTab === 'Routes' ? 'Your saved and recent campus routes' : 'Find the best accessible routes across campus'}</p>
           {activeTab !== 'Routes' && (
             <>
+              <details className="create-route-disclosure">
+                <summary>Create route</summary>
               <form className="create-route-form" onSubmit={generateRoute} aria-label="Create a campus route">
                 <div className="route-form-heading"><h2>Create route</h2><select id="route-mode" aria-label="Route type" value={routeMode} onChange={(event) => setRouteMode(event.target.value as RouteMode)}><option value="walking">Walking</option><option value="lime-device">Lime device</option></select></div>
                 <label htmlFor="route-start">Starting location</label>
                 <div className="route-location-field">
                   <input id="route-start" name="start" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={startSuggestionsOpen && matchingBuildings(routeStart).length > 0} aria-controls="route-start-options" aria-activedescendant={startSuggestionsOpen && matchingBuildings(routeStart)[startHighlight] ? `start-option-${startHighlight}` : undefined} value={routeStart} onKeyDown={(event) => handleSuggestionKeyDown(event, matchingBuildings(routeStart), startHighlight, setStartHighlight, (building) => { setRouteStart(building.name); setStartSuggestionsOpen(false) }, () => setStartSuggestionsOpen(false))} onFocus={() => setStartSuggestionsOpen(true)} onChange={(event) => { setRouteStart(event.target.value); setStartHighlight(-1); setStartSuggestionsOpen(true) }} placeholder="Choose a UW building" required />
                   {startSuggestionsOpen && matchingBuildings(routeStart).length > 0 && <ul className="route-autocomplete" id="route-start-options" role="listbox">{matchingBuildings(routeStart).map((building, index) => <li key={building.name}><button id={`start-option-${index}`} type="button" role="option" aria-selected={index === startHighlight} className={index === startHighlight ? 'highlighted' : undefined} tabIndex={-1} onMouseEnter={() => setStartHighlight(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => { setRouteStart(building.name); setStartSuggestionsOpen(false) }}>{building.name}</button></li>)}</ul>}
-                  {startSuggestionsOpen && <button className="autocomplete-dismiss" type="button" onClick={() => setStartSuggestionsOpen(false)}>Use typed location</button>}
                 </div>
                 <label htmlFor="route-destination">Destination</label>
                 <div className="route-location-field">
                   <input id="route-destination" name="destination" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={destinationSuggestionsOpen && matchingBuildings(routeDestination).length > 0} aria-controls="route-destination-options" aria-activedescendant={destinationSuggestionsOpen && matchingBuildings(routeDestination)[destinationHighlight] ? `destination-option-${destinationHighlight}` : undefined} value={routeDestination} onKeyDown={(event) => handleSuggestionKeyDown(event, matchingBuildings(routeDestination), destinationHighlight, setDestinationHighlight, (building) => { setRouteDestination(building.name); setDestinationSuggestionsOpen(false) }, () => setDestinationSuggestionsOpen(false))} onFocus={() => setDestinationSuggestionsOpen(true)} onChange={(event) => { setRouteDestination(event.target.value); setDestinationHighlight(-1); setDestinationSuggestionsOpen(true) }} placeholder="Choose a UW building" required />
                   {destinationSuggestionsOpen && matchingBuildings(routeDestination).length > 0 && <ul className="route-autocomplete" id="route-destination-options" role="listbox">{matchingBuildings(routeDestination).map((building, index) => <li key={building.name}><button id={`destination-option-${index}`} type="button" role="option" aria-selected={index === destinationHighlight} className={index === destinationHighlight ? 'highlighted' : undefined} tabIndex={-1} onMouseEnter={() => setDestinationHighlight(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => { setRouteDestination(building.name); setDestinationSuggestionsOpen(false) }}>{building.name}</button></li>)}</ul>}
-                  {destinationSuggestionsOpen && <button className="autocomplete-dismiss" type="button" onClick={() => setDestinationSuggestionsOpen(false)}>Use typed location</button>}
                 </div>
                 {routeError && <p className="route-form-error" role="alert">{routeError}</p>}
                 <button type="submit" className="create-route-submit">Generate route</button>
               </form>
               <button className="route-preview" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
+              </details>
             </>
           )}
         </section>
         {activeTab === 'Routes' && (
-          <section className="prototype-bottom-sheet routes-sheet" aria-label="Saved and recent routes">
-            <div className="sheet-handle" aria-hidden="true" />
-            <div className="sheet-heading"><div><p className="section-label">ROUTE LIBRARY</p><h2>Your routes</h2></div></div>
+          <details className="prototype-bottom-sheet routes-sheet" aria-label="Saved and recent routes">
+            <summary className="sheet-heading"><div><p className="section-label">ROUTE LIBRARY</p><h2>Your routes</h2></div></summary>
             <div className="route-list-scroll">
               <div className="route-group">
                 <h3 className="route-group-title">Saved <span>{savedRoutes.length}</span></h3>
@@ -272,7 +273,7 @@ export default function Page() {
                 {recentRoutes.length ? recentRoutes.map((route) => <RouteCard key={`recent-${route.id}`} route={route} onOpen={openRoute} onToggleSaved={toggleSaved} onRename={renameRoute} onDelete={deleteRoute} />) : <p className="route-empty">Routes you open will appear here.</p>}
               </div>
             </div>
-          </section>
+          </details>
         )}
       </aside>
 
