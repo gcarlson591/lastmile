@@ -19,10 +19,23 @@ export function MapLegend({ activeLayers, route }: { activeLayers: MapLayer[]; r
         <ul id="map-legend-list" className="map-legend-list">
           {visibleSymbols.map((symbol) => (
             <li key={symbol.id} className="map-legend-item">
-              <span className={`legend-sample ${symbol.kind}`} style={{ '--symbol-color': symbol.color, '--symbol-fill': symbol.fill } as React.CSSProperties}>
-                <span dangerouslySetInnerHTML={{ __html: symbolBadgeHtml(symbol) }} />
+              <span
+                className={`legend-sample ${symbol.kind}`}
+                style={{
+                  '--symbol-color': symbol.color,
+                  '--symbol-fill': symbol.fill,
+                } as React.CSSProperties}
+                aria-hidden="true"
+              >
+                {symbol.kind !== 'line' && (
+                  <span dangerouslySetInnerHTML={{ __html: symbolBadgeHtml(symbol) }} />
+                )}
               </span>
-              <span className="legend-copy"><strong>{symbol.label}</strong><small>{symbol.detail}</small></span>
+
+              <span className="legend-copy">
+                <strong>{symbol.label}</strong>
+                <small>{symbol.detail}</small>
+              </span>
             </li>
           ))}
           {route && (

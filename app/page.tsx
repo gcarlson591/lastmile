@@ -11,17 +11,48 @@ import {
   type Building,
 } from '@/lib/supabase/campus-buildings'
 
-type Layer = 'no-go' | 'lime-parking' | 'terrain' | 'parking'
+type Layer = 'no-go' | 'lime-parking' | 'stairs' | 'slopes' | 'parking'
 type MapAction = { type: 'zoom-in' | 'zoom-out' | 'locate'; id: number }
 type RouteMode = 'walking' | 'lime-device'
 type Route = { id: string; name: string; mode: RouteMode; layers: Layer[]; accessibleOnly: boolean; saved: boolean; openedAt: number; start?: Building; destination?: Building; geometry?: [number, number][] }
 const ROUTES_STORAGE_KEY = 'lastmile-routes-v1'
 
-const filters: { id: Layer; label: string; description: string; tone: string }[] = [
-  { id: 'no-go', label: 'Lime no-go zones', description: "Show zones where Lime bikes and scooters won't work and cannot be parked in", tone: 'coral' },
-  { id: 'lime-parking', label: 'Lime parking areas', description: 'Show zones where Lime bikes and scooters can be parked', tone: 'green' },
-  { id: 'terrain', label: 'Stairs & slopes', description: 'Show stairs and slopes', tone: 'amber' },
-  { id: 'parking', label: 'Parking areas', description: 'Show car parking areas', tone: 'blue' },
+const filters: {
+  id: Layer
+  label: string
+  description: string
+  tone: string
+}[] = [
+  {
+    id: 'no-go',
+    label: 'Lime no-go zones',
+    description: "Show zones where Lime bikes and scooters won't work and cannot be parked in",
+    tone: 'coral',
+  },
+  {
+    id: 'lime-parking',
+    label: 'Lime parking areas',
+    description: 'Show zones where Lime bikes and scooters can be parked',
+    tone: 'green',
+  },
+  {
+    id: 'stairs',
+    label: 'Stairs',
+    description: 'Show staircases and their recorded step counts',
+    tone: 'amber',
+  },
+  {
+    id: 'slopes',
+    label: 'Slopes',
+    description: 'Show steep pathways and their recorded inclines',
+    tone: 'purple',
+  },
+  {
+    id: 'parking',
+    label: 'Parking areas',
+    description: 'Show car parking areas',
+    tone: 'blue',
+  },
 ]
 
 function routeName(layers: Layer[], accessibleOnly: boolean) {

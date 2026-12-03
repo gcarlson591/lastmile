@@ -11,16 +11,9 @@ export function toLeafletCoordinates(
 
 // Decide which map layer should contain a feature.
 export function getFeatureLayer(feature: MapFeature): MapLayer {
-  if (feature.feature_type === 'restricted_area') {
-    return 'no-go'
-  }
-
-  if (
-    feature.feature_type === 'stairs' ||
-    feature.feature_type === 'slope'
-  ) {
-    return 'terrain'
-  }
+  if (feature.feature_type === 'restricted_area') return 'no-go'
+  if (feature.feature_type === 'stairs') return 'stairs'
+  if (feature.feature_type === 'slope') return 'slopes'
 
   if (feature.feature_type === 'parking') {
     return feature.metadata?.parking_type === 'lime'
@@ -28,7 +21,6 @@ export function getFeatureLayer(feature: MapFeature): MapLayer {
       : 'parking'
   }
 
-  // Other feature types are not currently displayed in a dedicated layer.
   return 'parking'
 }
 

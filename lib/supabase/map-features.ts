@@ -32,21 +32,46 @@ export type MapFeature = {
   updated_at?: string
 }
 
+
 export async function getMapFeatures(): Promise<MapFeature[]> {
   const supabase = getSupabaseClient()
+
   if (!supabase) {
-    console.warn('Map features are unavailable because Supabase is not configured.')
+    console.warn(
+      'Map features are unavailable because Supabase is not configured.',
+    )
     return []
   }
 
-  const { data, error } = await supabase
-    .from('map_features_geojson')
-    .select('*')
+  // Fetch all three sources at the same time.
+  const [existingResult, stairsResult, slopesResult] =
+    await Promise.all([
+      supabase.from('map_features_geojson').select('*'),
+      supabase.from('campus_stairs_geojson').select('*'),
+      supabase.from('campus_steep_slopes_geojson').select('*'),
+    ])
 
-  if (error) {
-    console.error('Error fetching map features:', error)
-    throw error
+  // Check each result for errors.
+  if (existingResult.error) {
+    console.error('Error fetching existing map features:', existingResult.error)
+    throw existingResult.error
   }
 
-  return (data ?? []) as MapFeature[]
+  if (stairsResult.error) {
+    console.error('Error fetching stairs:', stairsResult.error)
+    throw stairsResult.error
+  }
+
+  if (slopesResult.error) {
+    console.error('Error fetching steep slopes:', slopesResult.error)
+    throw slopesResult.error
+  }
+
+  // Combine all features into one array for CampusMap.
+  return [
+    ...(existingResult.data ?? []),
+    ...(stairsResult.data ?? []),
+    ...(slopesResult.data ?? []),
+  ] as MapFeature[]
 }
+
