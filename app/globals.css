@@ -274,17 +274,17 @@ summary:focus-visible {
   background: #0b669d;
 }
 
-.route-clear-panel {
+  .route-clear-panel {
   position: static;
+  display: flex;
+  width: 100%;
   justify-content: center;
   min-height: 36px;
   margin-top: 10px;
   box-shadow: none;
-}
+  }
 
-.mobile-route-clear {
-  display: none;
-}
+
 
 .desktop-route-clear {
   display: inline-flex;
@@ -1408,15 +1408,15 @@ summary:focus-visible {
     display: flex;
   }
 
-  .mobile-route-clear {
-    display: inline-flex;
-    width: 100%;
+  .desktop-route-clear {
+  display: inline-flex;
+  width: 100%;
   }
 
-  .desktop-route-clear,
   .desktop-save-route {
-    display: none;
+  display: none;
   }
+
 
   .create-route-disclosure .route-estimate {
     margin-inline: 6px;

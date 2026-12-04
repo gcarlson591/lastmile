@@ -399,7 +399,6 @@ export default function Page() {
               </form>
               {activeRoute && <RouteEstimate route={activeRoute} />}
               <button className="route-preview mobile-save-route" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
-                <button className="filter-pill route-clear-panel mobile-route-clear" type="button" onClick={clearCurrentRoute}><X aria-hidden="true" />Clear route</button>
               </details>
               <details className="save-route-disclosure desktop-save-route" open={desktopPanelsOpen}>
                 <summary>Save route</summary>
@@ -407,7 +406,7 @@ export default function Page() {
                   <button className="route-preview" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
                 </div>
               </details>
-              <button className="filter-pill route-clear-panel desktop-route-clear" type="button" onClick={clearCurrentRoute}><X aria-hidden="true" />Clear route</button>
+              <button className="create-route-submit route-clear-panel desktop-route-clear" type="button" onClick={clearCurrentRoute}><X aria-hidden="true" />Clear route</button>
             </>
           )}
         </section>
