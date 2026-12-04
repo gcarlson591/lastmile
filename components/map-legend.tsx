@@ -7,8 +7,6 @@ import { mapSymbols, symbolBadgeHtml, type MapLayer } from '@/lib/map-symbols'
 export function MapLegend({ activeLayers, route }: { activeLayers: MapLayer[]; route?: { accessibleOnly: boolean; mode?: 'walking' | 'lime-device'; segments?: { mode: 'walking' | 'lime-device' }[]; limeParking?: unknown } | null }) {
   const [collapsed, setCollapsed] = useState(false)
   const visibleSymbols = mapSymbols.filter((symbol) => activeLayers.includes(symbol.layer))
-  if (!visibleSymbols.length && !route) return null
-
   return (
     <section className="map-legend" aria-label="Map key">
       <button className="map-legend-toggle" onClick={() => setCollapsed((current) => !current)} aria-expanded={!collapsed} aria-controls="map-legend-list">
@@ -38,10 +36,10 @@ export function MapLegend({ activeLayers, route }: { activeLayers: MapLayer[]; r
               </span>
             </li>
           ))}
-          {route && (route.segments ?? [{ mode: route.mode ?? 'walking' }]).map((segment, index) => (
-            <li className="map-legend-item" key={`${segment.mode}-${index}`}>
-              <span className={segment.mode === 'lime-device' ? 'legend-sample lime-route' : 'legend-sample walking-route'} aria-hidden="true" />
-              <span className="legend-copy"><strong>{segment.mode === 'lime-device' ? 'Solid black line · Lime/device route' : 'Dashed black line · Walking route'}</strong><small>{segment.mode === 'lime-device' ? 'Device portion on mapped bike paths' : route.limeParking ? 'Walking portion from Lime parking' : 'Pedestrian path to destination'}</small></span>
+          {(['lime-device', 'walking'] as const).map((mode) => (
+            <li className="map-legend-item" key={mode}>
+              <span className={`legend-sample ${mode === 'lime-device' ? 'lime-route' : 'walking-route'}`} aria-hidden="true"><svg viewBox="0 0 56 10" focusable="false"><line x1="4" y1="5" x2="52" y2="5" className="route-line-casing" /><line x1="4" y1="5" x2="52" y2="5" className="route-line-core" /></svg></span>
+              <span className="legend-copy"><strong>{mode === 'lime-device' ? 'Lime/device route' : 'Walking route'}</strong><small>{mode === 'lime-device' ? 'Solid line · mapped bike paths' : route?.limeParking ? 'Dashed line · walking from Lime parking' : 'Dashed line · pedestrian path'}</small></span>
             </li>
           ))}
         </ul>
