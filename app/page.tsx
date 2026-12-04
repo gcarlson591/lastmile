@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
-import { Crosshair, Filter, Heart, Menu, Navigation, Map as MapIcon, Home as HomeIcon, X, Pencil } from 'lucide-react'
+import { Bike, Crosshair, Filter, Footprints, Heart, Menu, Navigation, Map as MapIcon, Home as HomeIcon, X, Pencil } from 'lucide-react'
 import { CampusMap } from '@/components/campus-map'
 import { MapLegend } from '@/components/map-legend'
 import { getMapFeatures, type MapFeature } from '@/lib/supabase/map-features'
@@ -15,7 +15,7 @@ type Layer = 'no-go' | 'lime-parking' | 'stairs' | 'slopes' | 'parking'
 type MapAction = { type: 'zoom-in' | 'zoom-out' | 'locate'; id: number }
 type RouteMode = 'walking' | 'lime-device'
 type RouteLocation = Building & { locationType?: 'lime-parking' | 'parking' }
-type RouteSegment = { mode: RouteMode | 'walking'; geometry: [number, number][] }
+type RouteSegment = { mode: RouteMode; geometry: [number, number][]; distanceMeters?: number; durationSeconds?: number }
 type Route = { id: string; name: string; mode: RouteMode; layers: Layer[]; accessibleOnly: boolean; saved: boolean; openedAt: number; start?: RouteLocation; destination?: RouteLocation; geometry?: [number, number][]; segments?: RouteSegment[]; limeParking?: RouteLocation }
 const ROUTES_STORAGE_KEY = 'lastmile-routes-v1'
 
@@ -215,11 +215,13 @@ export default function Page() {
       const coordinates = `${from.coordinates[1]},${from.coordinates[0]};${to.coordinates[1]},${to.coordinates[0]}`
       const profile = mode === 'walking' ? 'routed-foot' : 'routed-bike'
       const response = await fetch(`https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false`)
-      const result = await response.json() as { code?: string; routes?: { distance?: number; geometry?: { coordinates: [number, number][] } }[] }
+      const result = await response.json() as { code?: string; routes?: { distance?: number; duration?: number; geometry?: { coordinates: [number, number][] } }[] }
       const first = result.routes?.[0]
       const geometry = first?.geometry?.coordinates.map(([longitude, latitude]) => [latitude, longitude] as [number, number])
       if (!response.ok || result.code !== 'Ok' || !first || !geometry?.length) throw new Error('No mapped path was returned.')
-      return { geometry, distance: first.distance ?? Number.POSITIVE_INFINITY }
+      const distance = first.distance ?? Number.POSITIVE_INFINITY
+      const speedMetersPerSecond = mode === 'walking' ? 1.35 : 4.17
+      return { geometry, distance, duration: first.duration ?? distance / speedMetersPerSecond }
     }
     const distanceBetweenCoordinates = (a: [number, number], b: [number, number]) => {
       const radians = (value: number) => value * Math.PI / 180
@@ -293,13 +295,13 @@ export default function Page() {
         limeParking = selected.parking
         geometry = [...selected.device.geometry, ...selected.walk.geometry.slice(1)]
         segments = [
-          { mode: 'lime-device', geometry: selected.device.geometry },
-          { mode: 'walking', geometry: selected.walk.geometry },
+          { mode: 'lime-device', geometry: selected.device.geometry, distanceMeters: selected.device.distance, durationSeconds: selected.device.duration },
+          { mode: 'walking', geometry: selected.walk.geometry, distanceMeters: selected.walk.distance, durationSeconds: selected.walk.duration },
         ]
       } else {
         const direct = await requestRoute(start, destination, routeMode)
         geometry = direct.geometry
-        segments = [{ mode: routeMode, geometry }]
+        segments = [{ mode: routeMode, geometry, distanceMeters: direct.distance, durationSeconds: direct.duration }]
       }
       const route: Route = { id: crypto.randomUUID(), name: `${start.name} to ${destination.name}`, mode: routeMode, layers: [...activeLayers], accessibleOnly, saved: false, openedAt: Date.now(), start, destination, geometry, segments, limeParking }
       setRouteError('')
@@ -345,7 +347,7 @@ export default function Page() {
         </nav>
         <div className="prototype-map-controls">
           <button ref={filterButtonRef} className="filter-pill" onClick={() => setShowFilters((current) => !current)} aria-expanded={showFilters} aria-controls="map-filter-panel"><Filter aria-hidden="true" /> Filter{activeLayers.length > 0 ? ` · ${activeLayers.length}` : ''}</button>
-          {activeRoute && <button className="clear-route-map-button" type="button" onClick={clearCurrentRoute}>Clear route</button>}
+          {activeRoute && <button className="clear-route-map-button" type="button" aria-label="Clear route" onClick={clearCurrentRoute}><X aria-hidden="true" />Clear</button>}
         </div>
         <section id="map-filter-panel" className="prototype-filter-panel" aria-label="Map filters" hidden={!showFilters} onKeyDown={(event) => { if (event.key === 'Escape') closeFilters() }}>
           <div className="filter-panel-heading"><div><h2>MAP FILTERS</h2></div><button className="close-filter" onClick={closeFilters} aria-label="Close filters"><X /></button></div>
@@ -378,8 +380,10 @@ export default function Page() {
                 {routeError && <p className="route-form-error" role="alert">{routeError}</p>}
                 <button type="submit" className="create-route-submit">Generate route</button>
               </form>
+              {activeRoute && <RouteEstimate route={activeRoute} />}
+              <button className="route-preview mobile-save-route" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
               </details>
-              <details className="save-route-disclosure" open={desktopPanelsOpen}>
+              <details className="save-route-disclosure desktop-save-route" open={desktopPanelsOpen}>
                 <summary>Save route</summary>
                   <div className="save-route-content">
                   <button className="route-preview" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
@@ -389,8 +393,8 @@ export default function Page() {
           )}
         </section>
         {activeTab === 'Routes' && (
-          <details className="prototype-bottom-sheet routes-sheet" aria-label="Saved and recent routes" open={desktopPanelsOpen}>
-            <summary className="sheet-heading"><div><p className="section-label">ROUTE LIBRARY</p><h2>Your routes</h2></div></summary>
+          <details className="create-route-disclosure prototype-bottom-sheet routes-sheet" aria-label="Saved and recent routes" open={desktopPanelsOpen}>
+            <summary>Route library</summary>
             <div className="route-list-scroll">
               <div className="route-group">
                 <h3 className="route-group-title">Saved <span>{savedRoutes.length}</span></h3>
@@ -422,6 +426,36 @@ export default function Page() {
       </section>
 
     </main>
+  )
+}
+
+function RouteEstimate({ route }: { route: Route }) {
+  const segments = route.segments ?? []
+  if (!segments.length) return null
+  const distanceFor = (segment: RouteSegment) => segment.distanceMeters ?? segment.geometry.slice(1).reduce((total, point, index) => {
+    const previous = segment.geometry[index]
+    const radians = (value: number) => value * Math.PI / 180
+    const lat1 = radians(previous[0])
+    const lat2 = radians(point[0])
+    const deltaLat = lat2 - lat1
+    const deltaLon = radians(point[1] - previous[1])
+    const value = Math.sin(deltaLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLon / 2) ** 2
+    return total + 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value))
+  }, 0)
+  const metersFor = (segment: RouteSegment) => distanceFor(segment)
+  const secondsFor = (segment: RouteSegment) => segment.durationSeconds ?? metersFor(segment) / (segment.mode === 'walking' ? 1.35 : 4.17)
+  const totalMeters = segments.reduce((total, segment) => total + metersFor(segment), 0)
+  const totalSeconds = segments.reduce((total, segment) => total + secondsFor(segment), 0)
+  const formatDistance = (meters: number) => `${(meters / 1609.344).toFixed(1)} mi`
+  const formatTime = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`
+  return (
+    <section className="route-estimate" aria-label="Estimated route time and distance">
+      <div className="route-estimate-total"><span>Total estimated time</span><strong>{formatTime(totalSeconds)}</strong><span>Total distance</span><strong>{formatDistance(totalMeters)}</strong><small>Travel time is an estimate</small></div>
+      {segments.length > 1 && <div className="route-estimate-breakdown">{segments.map((segment, index) => {
+        const Icon = segment.mode === 'walking' ? Footprints : Bike
+        return <div className="route-estimate-segment" key={`${segment.mode}-${index}`}><Icon aria-hidden="true" /><span>{segment.mode === 'walking' ? 'Walking' : 'Lime/device'}</span><strong>{formatTime(secondsFor(segment))} · {formatDistance(metersFor(segment))}</strong></div>
+      })}</div>}
+    </section>
   )
 }
 
