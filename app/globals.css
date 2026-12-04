@@ -274,21 +274,29 @@ summary:focus-visible {
   background: #0b669d;
 }
 
+  .clear-route-section {
+  width: 100%;
+  margin-top: 7px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  }
+
   .route-clear-panel {
   position: static;
   display: flex;
   width: 100%;
   justify-content: center;
   min-height: 36px;
-  margin-top: 10px;
+  margin: 0;
   box-shadow: none;
   }
 
-
-
-.desktop-route-clear {
+  .desktop-route-clear {
   display: inline-flex;
-}
+  }
+
 
 .route-clear-panel:disabled {
   opacity: .55;
@@ -338,15 +346,17 @@ summary:focus-visible {
   display: none;
 }
 
-.prototype-map-controls {
+  .prototype-map-controls {
   position: absolute;
-  left: 13px;
-  top: 67px;
+  top: 8px;
+  right: 10px;
+  left: auto;
   z-index: 500;
   display: flex;
   gap: 8px;
   pointer-events: none;
-}
+  }
+
 
   .filter-pill {
     pointer-events: auto;
@@ -711,9 +721,11 @@ summary:focus-visible {
   }
 
   .prototype-map-controls {
-    left: 22px;
-    top: 84px;
+  top: 20px;
+  right: auto;
+  left: 22px;
   }
+
 
   .filter-pill,
   .clear-route-map-button {
@@ -1289,12 +1301,6 @@ summary:focus-visible {
   font-size: 14px;
 }
 
-.route-estimate-total > small {
-  grid-column: 1 / -1;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 10px;
-}
 
 .route-estimate-breakdown {
   display: flex;
