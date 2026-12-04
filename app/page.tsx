@@ -363,6 +363,9 @@ export default function Page() {
             </button>
           ))}
         </nav>
+        <div className="prototype-map-controls">
+          <button ref={filterButtonRef} className="filter-pill" onClick={() => setShowFilters((current) => !current)} aria-expanded={showFilters} aria-controls="map-filter-panel"><Filter aria-hidden="true" /> Filter{activeLayers.length > 0 ? ` · ${activeLayers.length}` : ''}</button>
+        </div>
         <section id="map-filter-panel" className="prototype-filter-panel" aria-label="Map filters" hidden={!showFilters} onKeyDown={(event) => { if (event.key === 'Escape') closeFilters() }}>
           <div className="filter-panel-heading"><div><h2>MAP FILTERS</h2></div><button className="close-filter" onClick={closeFilters} aria-label="Close filters"><X /></button></div>
           <p className="filter-help">Toggle layers to highlight accessibility details on the map.</p>
@@ -427,9 +430,6 @@ export default function Page() {
       </aside>
 
       <section className="prototype-map-section" aria-label="UW Seattle campus map">
-        <div className="prototype-map-controls">
-          <button ref={filterButtonRef} className="filter-pill" onClick={() => setShowFilters((current) => !current)} aria-expanded={showFilters} aria-controls="map-filter-panel"><Filter aria-hidden="true" /> Filter{activeLayers.length > 0 ? ` · ${activeLayers.length}` : ''}</button>
-        </div>
         <div className="map-bottom-stack">
           <MapLegend activeLayers={activeLayers} route={activeRoute} />
           {locationError && <p className="location-status" role="status">{locationError}</p>}
@@ -440,6 +440,7 @@ export default function Page() {
           action={mapAction}
           onLocationError={setLocationError}
           route={activeRoute}
+          destination={activeRoute?.destination ?? null}
           mapFeatures={mapFeatures}
           buildings={campusBuildings}
         />
@@ -469,7 +470,7 @@ function RouteEstimate({ route }: { route: Route }) {
   const formatDistance = (meters: number) => `${(meters / 1609.344).toFixed(1)} mi`
   const formatTime = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`
   return (
-    <section className="route-estimate" aria-label="Estimated route time and distance" role="region">
+    <section className="route-estimate" aria-label="Estimated route time and distance" role="region" tabIndex={0}>
       <div className="route-estimate-total"><span>Total estimated time</span><strong>{formatTime(totalSeconds)}</strong><span>Total distance</span><strong>{formatDistance(totalMeters)}</strong></div>
       {segments.length > 1 && <div className="route-estimate-breakdown">{segments.map((segment, index) => {
         const Icon = segment.mode === 'walking' ? Footprints : Bike

@@ -599,16 +599,31 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
         { duration: 0.8 },
       )
 
-      destinationMarkerRef.current = L.marker(
-        destination.coordinates,
-      )
-        .addTo(map)
-        .bindTooltip(destination.name, {
-          permanent: true,
-          direction: 'top',
-        })
+      const destinationMarker = L.marker(destination.coordinates, {
+        keyboard: true,
+        icon: L.divIcon({
+          className: 'destination-marker-icon',
+          html: '<span aria-hidden="true"></span>',
+          iconSize: [36, 42],
+          iconAnchor: [18, 38],
+        }),
+      }).bindTooltip(destination.name, {
+        permanent: true,
+        direction: 'top',
+      })
 
-      destinationMarkerRef.current.openTooltip()
+      destinationMarker.addTo(map)
+      const markerElement = destinationMarker.getElement()
+
+      if (markerElement) {
+        markerElement.removeAttribute('role')
+        markerElement.removeAttribute('aria-roledescription')
+        markerElement.setAttribute('aria-label', `Destination: ${destination.name}`)
+        markerElement.setAttribute('tabindex', '0')
+      }
+
+      destinationMarkerRef.current = destinationMarker
+      destinationMarker.openTooltip()
     }
   }, [mapReady, destination])
 
