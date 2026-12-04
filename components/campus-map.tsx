@@ -36,6 +36,8 @@ type Route = {
   start?: Building
   destination?: Building
   geometry?: [number, number][]
+  segments?: { mode: 'walking' | 'lime-device'; geometry: [number, number][] }[]
+  limeParking?: Building
 }
 
 type CampusMapProps = {
@@ -607,42 +609,26 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
     routeLayerRef.current = null
 
     if (route?.geometry?.length && route.start && route.destination) {
-      const start = route.start.coordinates
-      const routeDestination = route.destination.coordinates
-
-      routeLayerRef.current = L.layerGroup([
-        L.polyline(route.geometry, {
-          color: '#315f8a',
+      const routeLayers: L.Layer[] = []
+      const segments = route.segments ?? [{ mode: route.mode ?? 'walking', geometry: route.geometry }]
+      segments.forEach((segment) => {
+        routeLayers.push(L.polyline(segment.geometry, {
+          color: segment.mode === 'lime-device' ? '#315f8a' : '#2e7d43',
           weight: 6,
           opacity: 0.95,
-          dashArray: '10 8',
+          dashArray: segment.mode === 'lime-device' ? '10 8' : '3 8',
           lineCap: 'round',
-        }).bindTooltip(
-          route.mode === 'lime-device' ? 'Lime device route on mapped bike paths' : 'Walking route on mapped pedestrian paths',
-          { sticky: true },
-        ),
-
-        L.circleMarker(start, {
-          radius: 7,
-          color: '#fff',
-          weight: 3,
-          fillColor: '#2e7d43',
-          fillOpacity: 1,
-        }).bindTooltip(`Start: ${route.start.name}`),
-
-        L.circleMarker(routeDestination, {
-          radius: 7,
-          color: '#fff',
-          weight: 3,
-          fillColor: '#315f8a',
-          fillOpacity: 1,
-        }).bindTooltip(`Destination: ${route.destination.name}`),
-      ]).addTo(map)
-
-      map.fitBounds(
-        L.latLngBounds(route.geometry).pad(0.22),
-        { maxZoom: 17 },
+        }).bindTooltip(segment.mode === 'lime-device' ? 'Lime device route on mapped bike paths' : 'Walking route to destination', { sticky: true }))
+      })
+      routeLayers.push(
+        L.circleMarker(route.start.coordinates, { radius: 7, color: '#fff', weight: 3, fillColor: '#2e7d43', fillOpacity: 1 }).bindTooltip(`Start: ${route.start.name}`),
+        L.circleMarker(route.destination.coordinates, { radius: 7, color: '#fff', weight: 3, fillColor: '#315f8a', fillOpacity: 1 }).bindTooltip(`Destination: ${route.destination.name}`),
       )
+      if (route.limeParking) {
+        routeLayers.push(L.circleMarker(route.limeParking.coordinates, { radius: 9, color: '#fff', weight: 3, fillColor: '#e99b26', fillOpacity: 1 }).bindTooltip(`Lime parking handoff: ${route.limeParking.name}`, { permanent: true, direction: 'top' }))
+      }
+      routeLayerRef.current = L.layerGroup(routeLayers).addTo(map)
+      map.fitBounds(L.latLngBounds(route.geometry).pad(0.22), { maxZoom: 17 })
     }
   }, [mapReady, route])
 
