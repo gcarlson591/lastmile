@@ -612,20 +612,33 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
       const routeLayers: L.Layer[] = []
       const segments = route.segments ?? [{ mode: route.mode ?? 'walking', geometry: route.geometry }]
       segments.forEach((segment) => {
+        const isLimeRoute = segment.mode === 'lime-device'
+        const tooltip = isLimeRoute ? 'Lime device route on mapped bike paths' : 'Walking route to destination'
+        const lineStyle = isLimeRoute ? {} : { dashArray: '12 10' }
+
         routeLayers.push(L.polyline(segment.geometry, {
-          color: segment.mode === 'lime-device' ? '#315f8a' : '#2e7d43',
-          weight: 6,
+          color: '#ffffff',
+          weight: 10,
           opacity: 0.95,
-          dashArray: segment.mode === 'lime-device' ? '10 8' : '3 8',
           lineCap: 'round',
-        }).bindTooltip(segment.mode === 'lime-device' ? 'Lime device route on mapped bike paths' : 'Walking route to destination', { sticky: true }))
+          lineJoin: 'round',
+          ...lineStyle,
+        }))
+        routeLayers.push(L.polyline(segment.geometry, {
+          color: '#000000',
+          weight: 5,
+          opacity: 1,
+          lineCap: 'round',
+          lineJoin: 'round',
+          ...lineStyle,
+        }).bindTooltip(tooltip, { sticky: true }))
       })
       routeLayers.push(
-        L.circleMarker(route.start.coordinates, { radius: 7, color: '#fff', weight: 3, fillColor: '#2e7d43', fillOpacity: 1 }).bindTooltip(`Start: ${route.start.name}`),
-        L.circleMarker(route.destination.coordinates, { radius: 7, color: '#fff', weight: 3, fillColor: '#315f8a', fillOpacity: 1 }).bindTooltip(`Destination: ${route.destination.name}`),
+        L.circleMarker(route.start.coordinates, { radius: 8, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Route start: ${route.start.name}`),
+        L.circleMarker(route.destination.coordinates, { radius: 8, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Destination: ${route.destination.name}`),
       )
       if (route.limeParking) {
-        routeLayers.push(L.circleMarker(route.limeParking.coordinates, { radius: 9, color: '#fff', weight: 3, fillColor: '#e99b26', fillOpacity: 1 }).bindTooltip(`Lime parking handoff: ${route.limeParking.name}`, { permanent: true, direction: 'top' }))
+        routeLayers.push(L.circleMarker(route.limeParking.coordinates, { radius: 10, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Selected Lime parking area and route transition: ${route.limeParking.name}`, { permanent: true, direction: 'top' }))
       }
       routeLayerRef.current = L.layerGroup(routeLayers).addTo(map)
       map.fitBounds(L.latLngBounds(route.geometry).pad(0.22), { maxZoom: 17 })

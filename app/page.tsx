@@ -190,6 +190,10 @@ export default function Page() {
     setRoutes((current) => [route, ...current])
     setActiveRoute(route)
   }
+  const clearCurrentRoute = () => {
+    setActiveRoute(null)
+    setRouteError('')
+  }
   const generateRoute = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (buildingsError || campusBuildings.length === 0) {
@@ -341,6 +345,7 @@ export default function Page() {
         </nav>
         <div className="prototype-map-controls">
           <button ref={filterButtonRef} className="filter-pill" onClick={() => setShowFilters((current) => !current)} aria-expanded={showFilters} aria-controls="map-filter-panel"><Filter aria-hidden="true" /> Filter{activeLayers.length > 0 ? ` · ${activeLayers.length}` : ''}</button>
+          {activeRoute && <button className="clear-route-map-button" type="button" onClick={clearCurrentRoute}>Clear route</button>}
         </div>
         <section id="map-filter-panel" className="prototype-filter-panel" aria-label="Map filters" hidden={!showFilters} onKeyDown={(event) => { if (event.key === 'Escape') closeFilters() }}>
           <div className="filter-panel-heading"><div><h2>MAP FILTERS</h2></div><button className="close-filter" onClick={closeFilters} aria-label="Close filters"><X /></button></div>
@@ -362,18 +367,23 @@ export default function Page() {
                 <div className="route-form-heading"><h2>Create route</h2><select id="route-mode" aria-label="Route type" value={routeMode} onChange={(event) => setRouteMode(event.target.value as RouteMode)}><option value="walking">Walking</option><option value="lime-device">Lime device</option></select></div>
                 <label htmlFor="route-start">Starting location</label>
                 <div className="route-location-field">
-                  <input id="route-start" name="start" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={startSuggestionsOpen && matchingLocations(routeStart).length > 0} aria-controls="route-start-options" aria-activedescendant={startSuggestionsOpen && matchingLocations(routeStart)[startHighlight] ? `start-option-${startHighlight}` : undefined} value={routeStart} onKeyDown={(event) => handleSuggestionKeyDown(event, matchingLocations(routeStart), startHighlight, setStartHighlight, (location) => { setRouteStart(location.name); setStartSuggestionsOpen(false) }, () => setStartSuggestionsOpen(false))} onFocus={() => setStartSuggestionsOpen(true)} onChange={(event) => { setRouteStart(event.target.value); setStartHighlight(-1); setStartSuggestionsOpen(true) }} placeholder="Choose a building or parking area" required />
+                  <input id="route-start" name="start" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={startSuggestionsOpen && matchingLocations(routeStart).length > 0} aria-controls="route-start-options" aria-activedescendant={startSuggestionsOpen && matchingLocations(routeStart)[startHighlight] ? `start-option-${startHighlight}` : undefined} value={routeStart} onKeyDown={(event) => handleSuggestionKeyDown(event, matchingLocations(routeStart), startHighlight, setStartHighlight, (location) => { setRouteStart(location.name); setStartSuggestionsOpen(false) }, () => setStartSuggestionsOpen(false))} onFocus={() => setStartSuggestionsOpen(true)} onBlur={() => setStartSuggestionsOpen(false)} onChange={(event) => { setRouteStart(event.target.value); setStartHighlight(-1); setStartSuggestionsOpen(true) }} placeholder="Choose a building or parking area" required />
                   {startSuggestionsOpen && matchingLocations(routeStart).length > 0 && <ul className="route-autocomplete" id="route-start-options" role="listbox">{matchingLocations(routeStart).map((location, index) => <li key={location.id}><button id={`start-option-${index}`} type="button" role="option" aria-selected={index === startHighlight} className={index === startHighlight ? 'highlighted' : undefined} tabIndex={-1} onMouseEnter={() => setStartHighlight(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => { setRouteStart(location.name); setStartSuggestionsOpen(false) }}><span>{location.name}</span>{location.locationType && <small>{location.locationType === 'lime-parking' ? 'Lime parking area' : 'Car parking area'}</small>}</button></li>)}</ul>}
                 </div>
                 <label htmlFor="route-destination">Destination</label>
                 <div className="route-location-field">
-                  <input id="route-destination" name="destination" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={destinationSuggestionsOpen && matchingLocations(routeDestination).length > 0} aria-controls="route-destination-options" aria-activedescendant={destinationSuggestionsOpen && matchingLocations(routeDestination)[destinationHighlight] ? `destination-option-${destinationHighlight}` : undefined} value={routeDestination} onKeyDown={(event) => handleSuggestionKeyDown(event, matchingLocations(routeDestination), destinationHighlight, setDestinationHighlight, (location) => { setRouteDestination(location.name); setDestinationSuggestionsOpen(false) }, () => setDestinationSuggestionsOpen(false))} onFocus={() => setDestinationSuggestionsOpen(true)} onChange={(event) => { setRouteDestination(event.target.value); setDestinationHighlight(-1); setDestinationSuggestionsOpen(true) }} placeholder="Choose a building or parking area" required />
+                  <input id="route-destination" name="destination" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={destinationSuggestionsOpen && matchingLocations(routeDestination).length > 0} aria-controls="route-destination-options" aria-activedescendant={destinationSuggestionsOpen && matchingLocations(routeDestination)[destinationHighlight] ? `destination-option-${destinationHighlight}` : undefined} value={routeDestination} onKeyDown={(event) => handleSuggestionKeyDown(event, matchingLocations(routeDestination), destinationHighlight, setDestinationHighlight, (location) => { setRouteDestination(location.name); setDestinationSuggestionsOpen(false) }, () => setDestinationSuggestionsOpen(false))} onFocus={() => setDestinationSuggestionsOpen(true)} onBlur={() => setDestinationSuggestionsOpen(false)} onChange={(event) => { setRouteDestination(event.target.value); setDestinationHighlight(-1); setDestinationSuggestionsOpen(true) }} placeholder="Choose a building or parking area" required />
                   {destinationSuggestionsOpen && matchingLocations(routeDestination).length > 0 && <ul className="route-autocomplete" id="route-destination-options" role="listbox">{matchingLocations(routeDestination).map((location, index) => <li key={location.id}><button id={`destination-option-${index}`} type="button" role="option" aria-selected={index === destinationHighlight} className={index === destinationHighlight ? 'highlighted' : undefined} tabIndex={-1} onMouseEnter={() => setDestinationHighlight(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => { setRouteDestination(location.name); setDestinationSuggestionsOpen(false) }}><span>{location.name}</span>{location.locationType && <small>{location.locationType === 'lime-parking' ? 'Lime parking area' : 'Car parking area'}</small>}</button></li>)}</ul>}
                 </div>
                 {routeError && <p className="route-form-error" role="alert">{routeError}</p>}
                 <button type="submit" className="create-route-submit">Generate route</button>
               </form>
-              <button className="route-preview" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
+              </details>
+              <details className="save-route-disclosure" open={desktopPanelsOpen}>
+                <summary>Save route</summary>
+                  <div className="save-route-content">
+                  <button className="route-preview" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
+                </div>
               </details>
             </>
           )}

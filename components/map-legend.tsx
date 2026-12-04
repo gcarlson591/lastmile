@@ -41,7 +41,7 @@ export function MapLegend({ activeLayers, route }: { activeLayers: MapLayer[]; r
           {route && (route.segments ?? [{ mode: route.mode ?? 'walking' }]).map((segment, index) => (
             <li className="map-legend-item" key={`${segment.mode}-${index}`}>
               <span className={segment.mode === 'lime-device' ? 'legend-sample lime-route' : 'legend-sample walking-route'} aria-hidden="true" />
-              <span className="legend-copy"><strong>{segment.mode === 'lime-device' ? 'Lime device route' : 'Walking route'}</strong><small>{segment.mode === 'lime-device' ? 'To the Lime parking handoff' : route.limeParking ? 'From the Lime parking handoff' : 'OpenStreetMap pedestrian paths'}</small></span>
+              <span className="legend-copy"><strong>{segment.mode === 'lime-device' ? 'Solid black line · Lime/device route' : 'Dashed black line · Walking route'}</strong><small>{segment.mode === 'lime-device' ? 'Device portion on mapped bike paths' : route.limeParking ? 'Walking portion from Lime parking' : 'Pedestrian path to destination'}</small></span>
             </li>
           ))}
         </ul>
