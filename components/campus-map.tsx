@@ -36,6 +36,8 @@ type Route = {
   start?: Building
   destination?: Building
   geometry?: [number, number][]
+  segments?: { mode: 'walking' | 'lime-device'; geometry: [number, number][] }[]
+  limeParking?: Building
 }
 
 type CampusMapProps = {
@@ -83,6 +85,8 @@ const overlaysRef = useRef<Record<MapLayer, L.LayerGroup>>({
 
   const locationMarkerRef = useRef<L.CircleMarker | null>(null)
   const routeLayerRef = useRef<L.LayerGroup | null>(null)
+  const transitionMarkerRef = useRef<L.CircleMarker | null>(null)
+  const transitionMarkerHiddenRef = useRef(false)
   const destinationMarkerRef = useRef<L.Marker | null>(null)
   const locationWatchRef = useRef<number | null>(null)
   const onLocationErrorRef = useRef(onLocationError)
@@ -317,6 +321,18 @@ const overlaysRef = useRef<Record<MapLayer, L.LayerGroup>>({
 
       // Recalculate keyboard focus after panning or zooming.
       map.on('moveend zoomend', updateFocusableMarkers)
+      const hideTransitionMarker = () => {
+        transitionMarkerRef.current?.removeFrom(map!)
+        transitionMarkerRef.current = null
+        transitionMarkerHiddenRef.current = true
+      }
+      map.on('click dragstart', hideTransitionMarker)
+      map.on('zoomstart', (event) => {
+        if ((event as L.LeafletEvent & { originalEvent?: Event }).originalEvent) hideTransitionMarker()
+      })
+      map.getContainer().addEventListener('pointerdown', hideTransitionMarker)
+      map.getContainer().addEventListener('touchstart', hideTransitionMarker, { passive: true })
+      map.getContainer().addEventListener('wheel', hideTransitionMarker, { passive: true })
 
       setMapReady(true)
     }
@@ -605,44 +621,45 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
 
     routeLayerRef.current?.removeFrom(map)
     routeLayerRef.current = null
+    transitionMarkerRef.current?.removeFrom(map)
+    transitionMarkerRef.current = null
+    transitionMarkerHiddenRef.current = false
 
     if (route?.geometry?.length && route.start && route.destination) {
-      const start = route.start.coordinates
-      const routeDestination = route.destination.coordinates
+      const routeLayers: L.Layer[] = []
+      const segments = route.segments ?? [{ mode: route.mode ?? 'walking', geometry: route.geometry }]
+      segments.forEach((segment) => {
+        const isLimeRoute = segment.mode === 'lime-device'
+        const tooltip = isLimeRoute ? 'Lime device route on mapped bike paths' : 'Walking route to destination'
+        const lineStyle = isLimeRoute ? {} : { dashArray: '12 10' }
 
-      routeLayerRef.current = L.layerGroup([
-        L.polyline(route.geometry, {
-          color: '#315f8a',
-          weight: 6,
+        routeLayers.push(L.polyline(segment.geometry, {
+          color: '#ffffff',
+          weight: 10,
           opacity: 0.95,
-          dashArray: '10 8',
           lineCap: 'round',
-        }).bindTooltip(
-          route.mode === 'lime-device' ? 'Lime device route on mapped bike paths' : 'Walking route on mapped pedestrian paths',
-          { sticky: true },
-        ),
-
-        L.circleMarker(start, {
-          radius: 7,
-          color: '#fff',
-          weight: 3,
-          fillColor: '#2e7d43',
-          fillOpacity: 1,
-        }).bindTooltip(`Start: ${route.start.name}`),
-
-        L.circleMarker(routeDestination, {
-          radius: 7,
-          color: '#fff',
-          weight: 3,
-          fillColor: '#315f8a',
-          fillOpacity: 1,
-        }).bindTooltip(`Destination: ${route.destination.name}`),
-      ]).addTo(map)
-
-      map.fitBounds(
-        L.latLngBounds(route.geometry).pad(0.22),
-        { maxZoom: 17 },
+          lineJoin: 'round',
+          ...lineStyle,
+        }))
+        routeLayers.push(L.polyline(segment.geometry, {
+          color: '#000000',
+          weight: 5,
+          opacity: 1,
+          lineCap: 'round',
+          lineJoin: 'round',
+          ...lineStyle,
+        }).bindTooltip(tooltip, { sticky: true }))
+      })
+      routeLayers.push(
+        L.circleMarker(route.start.coordinates, { radius: 8, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Route start: ${route.start.name}`),
+        L.circleMarker(route.destination.coordinates, { radius: 8, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Destination: ${route.destination.name}`),
       )
+      if (route.limeParking) {
+        transitionMarkerRef.current = L.circleMarker(route.limeParking.coordinates, { radius: 10, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Selected Lime parking area and route transition: ${route.limeParking.name}`, { permanent: true, direction: 'top' })
+        if (!transitionMarkerHiddenRef.current) transitionMarkerRef.current.addTo(map)
+      }
+      routeLayerRef.current = L.layerGroup(routeLayers).addTo(map)
+      map.fitBounds(L.latLngBounds(route.geometry).pad(0.22), { maxZoom: 17 })
     }
   }, [mapReady, route])
 
@@ -652,12 +669,12 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
 
     if (!mapReady || !map || !action) return
 
-    if (action.type === 'zoom-in') {
-      map.zoomIn()
-    }
-
-    if (action.type === 'zoom-out') {
-      map.zoomOut()
+    if (action.type === 'zoom-in' || action.type === 'zoom-out') {
+      transitionMarkerRef.current?.removeFrom(map)
+      transitionMarkerRef.current = null
+      transitionMarkerHiddenRef.current = true
+      if (action.type === 'zoom-in') map.zoomIn()
+      else map.zoomOut()
     }
 
     if (action.type === 'locate') {

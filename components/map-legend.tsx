@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { mapSymbols, symbolBadgeHtml, type MapLayer } from '@/lib/map-symbols'
 
-export function MapLegend({ activeLayers, route }: { activeLayers: MapLayer[]; route?: { accessibleOnly: boolean; mode?: 'walking' | 'lime-device' } | null }) {
+export function MapLegend({ activeLayers, route }: { activeLayers: MapLayer[]; route?: { accessibleOnly: boolean; mode?: 'walking' | 'lime-device'; segments?: { mode: 'walking' | 'lime-device' }[]; limeParking?: unknown } | null }) {
   const [collapsed, setCollapsed] = useState(false)
   const visibleSymbols = mapSymbols.filter((symbol) => activeLayers.includes(symbol.layer))
   if (!visibleSymbols.length && !route) return null
@@ -38,12 +38,12 @@ export function MapLegend({ activeLayers, route }: { activeLayers: MapLayer[]; r
               </span>
             </li>
           ))}
-          {route && (
-            <li className="map-legend-item">
-              <span className={route.mode === 'lime-device' ? 'legend-sample lime-route' : 'legend-sample walking-route'} aria-hidden="true" />
-              <span className="legend-copy"><strong>{route.mode === 'lime-device' ? 'Lime device route' : 'Mapped walking route'}</strong><small>{route.mode === 'lime-device' ? 'OpenStreetMap bike paths' : 'OpenStreetMap pedestrian paths'}</small></span>
+          {route && (route.segments ?? [{ mode: route.mode ?? 'walking' }]).map((segment, index) => (
+            <li className="map-legend-item" key={`${segment.mode}-${index}`}>
+              <span className={segment.mode === 'lime-device' ? 'legend-sample lime-route' : 'legend-sample walking-route'} aria-hidden="true" />
+              <span className="legend-copy"><strong>{segment.mode === 'lime-device' ? 'Solid black line · Lime/device route' : 'Dashed black line · Walking route'}</strong><small>{segment.mode === 'lime-device' ? 'Device portion on mapped bike paths' : route.limeParking ? 'Walking portion from Lime parking' : 'Pedestrian path to destination'}</small></span>
             </li>
-          )}
+          ))}
         </ul>
       )}
     </section>
