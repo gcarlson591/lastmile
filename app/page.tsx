@@ -192,7 +192,15 @@ export default function Page() {
   }
   const clearCurrentRoute = () => {
     setActiveRoute(null)
+    setRouteStart('')
+    setRouteDestination('')
+    setRouteMode('walking')
+    setAccessibleOnly(false)
     setRouteError('')
+    setStartSuggestionsOpen(false)
+    setDestinationSuggestionsOpen(false)
+    setStartHighlight(-1)
+    setDestinationHighlight(-1)
   }
   const generateRoute = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -313,9 +321,19 @@ export default function Page() {
     }
   }
   const openRoute = (route: Route) => {
+    const restoredStart = route.start && locations.find((location) => location.id === route.start?.id && location.name === route.start.name)
+    const restoredDestination = route.destination && locations.find((location) => location.id === route.destination?.id && location.name === route.destination.name)
     setActiveLayers(route.layers)
     setAccessibleOnly(route.accessibleOnly)
     setActiveRoute(route)
+    setRouteStart(restoredStart?.name ?? '')
+    setRouteDestination(restoredDestination?.name ?? '')
+    setRouteMode(route.mode ?? 'walking')
+    setRouteError('')
+    setStartSuggestionsOpen(false)
+    setDestinationSuggestionsOpen(false)
+    setStartHighlight(-1)
+    setDestinationHighlight(-1)
     setActiveTab('Home')
     setShowFilters(false)
     setLocationError(null)
@@ -347,7 +365,6 @@ export default function Page() {
         </nav>
         <div className="prototype-map-controls">
           <button ref={filterButtonRef} className="filter-pill" onClick={() => setShowFilters((current) => !current)} aria-expanded={showFilters} aria-controls="map-filter-panel"><Filter aria-hidden="true" /> Filter{activeLayers.length > 0 ? ` · ${activeLayers.length}` : ''}</button>
-          {activeRoute && <button className="clear-route-map-button" type="button" aria-label="Clear route" onClick={clearCurrentRoute}><X aria-hidden="true" />Clear</button>}
         </div>
         <section id="map-filter-panel" className="prototype-filter-panel" aria-label="Map filters" hidden={!showFilters} onKeyDown={(event) => { if (event.key === 'Escape') closeFilters() }}>
           <div className="filter-panel-heading"><div><h2>MAP FILTERS</h2></div><button className="close-filter" onClick={closeFilters} aria-label="Close filters"><X /></button></div>
@@ -360,7 +377,7 @@ export default function Page() {
       <aside className="prototype-sidebar">
         <section className={`prototype-intro ${activeTab === 'Routes' ? 'routes-intro' : ''}`}>
           <h1>Last Mile Navigator</h1>
-          <p>{activeTab === 'Routes' ? 'Your saved and recent campus routes' : 'Find the best accessible routes across campus'}</p>
+          {activeTab === 'Routes' ? <p>Your saved and recent campus routes</p> : <p className="intro-subtitle">Find the best accessible routes across campus</p>}
           {activeTab !== 'Routes' && (
             <>
               <details className="create-route-disclosure" open={desktopPanelsOpen}>
@@ -382,12 +399,15 @@ export default function Page() {
               </form>
               {activeRoute && <RouteEstimate route={activeRoute} />}
               <button className="route-preview mobile-save-route" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
-              </details>
               <details className="save-route-disclosure desktop-save-route" open={desktopPanelsOpen}>
                 <summary>Save route</summary>
-                  <div className="save-route-content">
+                <div className="save-route-content">
                   <button className="route-preview" onClick={saveCurrentRoute} disabled={!activeRoute || isAlreadySaved}><span className="route-icon"><Navigation /></span><span><strong>{isAlreadySaved ? 'Route already saved' : activeRoute ? 'Save this route' : 'Create a route to save'}</strong><small>{activeRoute ? `${activeRoute.name} · ${activeRoute.mode === 'lime-device' ? 'Lime device' : 'Walking'} · ` : ''}{activeLayers.length + (accessibleOnly ? 1 : 0)} route filters · saved on this device</small></span><Heart aria-hidden="true" /></button>
                 </div>
+              </details>
+              <section className="clear-route-section" aria-label="Clear route">
+                <button className="create-route-submit route-clear-panel desktop-route-clear" type="button" onClick={clearCurrentRoute}>Clear route</button>
+              </section>
               </details>
             </>
           )}
@@ -410,19 +430,20 @@ export default function Page() {
       </aside>
 
       <section className="prototype-map-section" aria-label="UW Seattle campus map">
-        <CampusMap
-          activeLayers={activeLayers}
-          action={mapAction}
-          onLocationError={setLocationError}
-          route={activeRoute}
-          mapFeatures={mapFeatures}
-          buildings={campusBuildings}
-        />
         <div className="map-bottom-stack">
           <MapLegend activeLayers={activeLayers} route={activeRoute} />
           {locationError && <p className="location-status" role="status">{locationError}</p>}
         </div>
         <div className="prototype-zoom-controls" aria-label="Map zoom controls"><button onClick={() => triggerMap('zoom-in')} aria-label="Zoom in">+</button><button onClick={() => triggerMap('zoom-out')} aria-label="Zoom out">−</button><button onClick={() => triggerMap('locate')} aria-label="Find my location"><Crosshair /></button></div>
+        <CampusMap
+          activeLayers={activeLayers}
+          action={mapAction}
+          onLocationError={setLocationError}
+          route={activeRoute}
+          destination={activeRoute?.destination ?? null}
+          mapFeatures={mapFeatures}
+          buildings={campusBuildings}
+        />
       </section>
 
     </main>
@@ -449,8 +470,8 @@ function RouteEstimate({ route }: { route: Route }) {
   const formatDistance = (meters: number) => `${(meters / 1609.344).toFixed(1)} mi`
   const formatTime = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`
   return (
-    <section className="route-estimate" aria-label="Estimated route time and distance">
-      <div className="route-estimate-total"><span>Total estimated time</span><strong>{formatTime(totalSeconds)}</strong><span>Total distance</span><strong>{formatDistance(totalMeters)}</strong><small>Travel time is an estimate</small></div>
+    <section className="route-estimate" aria-label="Estimated route time and distance" role="region" tabIndex={0}>
+      <div className="route-estimate-total"><span>Total estimated time</span><strong>{formatTime(totalSeconds)}</strong><span>Total distance</span><strong>{formatDistance(totalMeters)}</strong></div>
       {segments.length > 1 && <div className="route-estimate-breakdown">{segments.map((segment, index) => {
         const Icon = segment.mode === 'walking' ? Footprints : Bike
         return <div className="route-estimate-segment" key={`${segment.mode}-${index}`}><Icon aria-hidden="true" /><span>{segment.mode === 'walking' ? 'Walking' : 'Lime/device'}</span><strong>{formatTime(secondsFor(segment))} · {formatDistance(metersFor(segment))}</strong></div>

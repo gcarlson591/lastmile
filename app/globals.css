@@ -42,7 +42,9 @@ button {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
   outline: 3px solid #f4b942;
   outline-offset: 2px;
 }
@@ -272,6 +274,35 @@ input:focus-visible {
   background: #0b669d;
 }
 
+  .clear-route-section {
+  width: 100%;
+  margin-top: 7px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  }
+
+  .route-clear-panel {
+  position: static;
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  min-height: 36px;
+  margin: 0;
+  box-shadow: none;
+  }
+
+  .desktop-route-clear {
+  display: inline-flex;
+  }
+
+
+.route-clear-panel:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
 .route-form-error {
   margin: 0;
   color: #a52b24;
@@ -315,15 +346,17 @@ input:focus-visible {
   display: none;
 }
 
-.prototype-map-controls {
+  .prototype-map-controls {
   position: absolute;
-  left: 13px;
-  top: 67px;
+  top: 80px;
+  right: auto;
+  left: 10px;
   z-index: 500;
   display: flex;
   gap: 8px;
   pointer-events: none;
-}
+  }
+
 
   .filter-pill {
     pointer-events: auto;
@@ -676,6 +709,10 @@ input:focus-visible {
     margin: 8px 0 20px;
   }
 
+  .prototype-intro .intro-subtitle {
+    display: none;
+  }
+
   .prototype-map-section {
     grid-column: 1;
     grid-row: 2;
@@ -684,9 +721,11 @@ input:focus-visible {
   }
 
   .prototype-map-controls {
-    left: 22px;
-    top: 84px;
+  top: 77px;
+  right: auto;
+  left: 20px;
   }
+
 
   .filter-pill,
   .clear-route-map-button {
@@ -710,7 +749,7 @@ input:focus-visible {
   }
 
   .prototype-filter-panel {
-    top: 78px;
+    top: 118px;
     left: 22px;
     right: auto;
     width: min(340px, calc(100% - 44px));
@@ -778,7 +817,7 @@ input:focus-visible {
     justify-content: space-between;
     gap: 6px;
     height: 56px;
-    margin: 8px 8px 0;
+    margin: 8px 8px 8px;
     padding: 8px 10px;
     border: 1px solid #d9e1e6;
     border-radius: 14px;
@@ -929,9 +968,15 @@ input:focus-visible {
   .create-route-form {
     margin-top: 4px;
     padding: 6px;
-    gap: 3px 6px;
-    grid-template-columns: 1fr 1fr;
-    align-items: end;
+    gap: 5px;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .route-form-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
   }
 
   .route-form-heading h2 {
@@ -939,8 +984,17 @@ input:focus-visible {
   }
 
   .route-form-heading select {
-    min-width: 100px;
-    height: 27px;
+    width: 100%;
+    min-width: 0;
+    height: 32px;
+  }
+
+  .create-route-form .route-location-field,
+  .create-route-form > label,
+  .create-route-submit {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
   }
 
   .create-route-form input {
@@ -954,6 +1008,7 @@ input:focus-visible {
   }
 
   .prototype-filter-panel {
+    top: 120px;
     left: 10px;
     right: auto;
     width: min(280px, calc(100% - 20px));
@@ -1223,7 +1278,7 @@ input:focus-visible {
 }
 
 .route-estimate {
-  margin: 8px 12px 0;
+  margin: 8px 0 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1247,12 +1302,6 @@ input:focus-visible {
   font-size: 14px;
 }
 
-.route-estimate-total > small {
-  grid-column: 1 / -1;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 10px;
-}
 
 .route-estimate-breakdown {
   display: flex;
@@ -1366,9 +1415,15 @@ input:focus-visible {
     display: flex;
   }
 
-  .desktop-save-route {
-    display: none;
+  .desktop-route-clear {
+  display: inline-flex;
+  width: 100%;
   }
+
+  .desktop-save-route {
+  display: none;
+  }
+
 
   .create-route-disclosure .route-estimate {
     margin-inline: 6px;
@@ -1469,9 +1524,39 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
-.map-symbol-icon {
+.map-symbol-icon,
+.destination-marker-icon {
   background: transparent;
   border: 0;
+}
+
+.destination-marker-icon > span {
+  position: absolute;
+  left: 3px;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: var(--blue);
+  box-shadow: 0 2px 6px #0006;
+  transform: rotate(-45deg);
+}
+
+.destination-marker-icon > span::after {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+}
+
+.destination-marker-icon:focus-visible > span {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
 }
 
 .map-symbol {
@@ -1603,18 +1688,38 @@ input:focus-visible {
   background-color: transparent;
 }
 
-.legend-sample.lime-route {
-  background-image: linear-gradient(#fff, #fff), linear-gradient(#000, #000);
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 100% 9px, 100% 5px;
+.legend-sample.lime-route,
+.legend-sample.walking-route {
+  background: transparent;
 }
 
-.legend-sample.walking-route {
-  background-image: linear-gradient(#fff, #fff), repeating-linear-gradient(90deg, #000 0 12px, transparent 12px 22px);
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 100% 9px, 100% 5px;
+.legend-sample > svg {
+  display: block;
+  width: 56px;
+  height: 10px;
+  overflow: visible;
+}
+
+.route-line-casing,
+.route-line-core {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.route-line-casing {
+  stroke: #fff;
+  stroke-width: 10;
+}
+
+.route-line-core {
+  stroke: #000;
+  stroke-width: 5;
+}
+
+.walking-route .route-line-casing,
+.walking-route .route-line-core {
+  stroke-dasharray: 12 10;
 }
 
 .legend-sample .map-symbol {
