@@ -24,6 +24,30 @@ export function getFeatureLayer(feature: MapFeature): MapLayer {
   return 'parking'
 }
 
+// Representative [latitude, longitude] for a parking feature, used both as a
+// selectable route location and as a Lime handoff point in the router.
+export function getParkingPoint(feature: MapFeature): [number, number] | null {
+  if (feature.geometry.type === 'Point') {
+    return toLeafletCoordinates(feature.geometry.coordinates)
+  }
+
+  if (feature.geometry.type === 'Polygon') {
+    const ring = feature.geometry.coordinates[0]
+    if (!ring?.length) return null
+    const points = ring.slice(0, -1)
+    return [
+      points.reduce((sum, point) => sum + point[1], 0) / points.length,
+      points.reduce((sum, point) => sum + point[0], 0) / points.length,
+    ]
+  }
+
+  return null
+}
+
+export function isLimeParking(feature: MapFeature): boolean {
+  return feature.feature_type === 'parking' && feature.metadata?.parking_type === 'lime'
+}
+
 // Decide which symbol should represent a feature.
 export function getFeatureSymbol(feature: MapFeature): MapSymbolId {
   if (feature.feature_type === 'restricted_area') {
