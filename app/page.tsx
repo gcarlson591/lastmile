@@ -6,6 +6,7 @@ import { Bike, Crosshair, Filter, Footprints, Heart, Menu, Navigation, Map as Ma
 import { CampusMap } from '@/components/campus-map'
 import { MapLegend } from '@/components/map-legend'
 import { getMapFeatures, type MapFeature } from '@/lib/supabase/map-features'
+import { getParkingPoint, isLimeParking } from '@/lib/map-feature-utils'
 import {
   getCampusBuildings,
   type Building,
@@ -17,6 +18,9 @@ type RouteMode = 'walking' | 'lime-device'
 type RouteLocation = Building & { locationType?: 'lime-parking' | 'parking' }
 type RouteSegment = { mode: RouteMode; geometry: [number, number][]; distanceMeters?: number; durationSeconds?: number }
 type Route = { id: string; name: string; mode: RouteMode; layers: Layer[]; accessibleOnly: boolean; saved: boolean; openedAt: number; start?: RouteLocation; destination?: RouteLocation; geometry?: [number, number][]; segments?: RouteSegment[]; limeParking?: RouteLocation }
+type RoutePlanResponse =
+  | { ok: true; segments: Required<RouteSegment>[]; limeParking: { id: string; name: string; coordinates: [number, number] } | null }
+  | { ok: false; reason: string; message: string }
 const ROUTES_STORAGE_KEY = 'lastmile-routes-v1'
 
 const filters: {
@@ -28,7 +32,7 @@ const filters: {
   {
     id: 'no-go',
     label: 'Lime no-go zones',
-    description: "Show zones where Lime bikes and scooters won't work and cannot be parked in",
+    description: "Show zones where Lime bikes and scooters won't work. Lime routes always avoid these, even when hidden",
     tone: 'coral',
   },
   {
@@ -40,13 +44,13 @@ const filters: {
   {
     id: 'stairs',
     label: 'Stairs',
-    description: 'Show staircases and their recorded step counts',
+    description: 'Show staircases and avoid them in walking routes',
     tone: 'amber',
   },
   {
     id: 'slopes',
     label: 'Slopes',
-    description: 'Show steep pathways and their recorded inclines',
+    description: 'Show steep pathways and avoid them in walking routes',
     tone: 'purple',
   },
   {
@@ -107,19 +111,9 @@ export default function Page() {
 
   const parkingLocations: RouteLocation[] = mapFeatures.flatMap((feature) => {
     if (feature.feature_type !== 'parking') return []
-    const lime = feature.metadata?.parking_type === 'lime'
-    let coordinates: [number, number]
-    if (feature.geometry.type === 'Point') {
-      coordinates = [feature.geometry.coordinates[1], feature.geometry.coordinates[0]]
-    } else if (feature.geometry.type === 'Polygon') {
-      const ring = feature.geometry.coordinates[0]
-      if (!ring?.length) return []
-      const points = ring.slice(0, -1)
-      coordinates = [
-        points.reduce((sum, point) => sum + point[1], 0) / points.length,
-        points.reduce((sum, point) => sum + point[0], 0) / points.length,
-      ]
-    } else return []
+    const lime = isLimeParking(feature)
+    const coordinates = getParkingPoint(feature)
+    if (!coordinates) return []
     return [{
       id: feature.id,
       name: feature.name,
@@ -219,107 +213,41 @@ export default function Page() {
       return
     }
 
-    const requestRoute = async (from: RouteLocation, to: RouteLocation, mode: RouteMode) => {
-      const coordinates = `${from.coordinates[1]},${from.coordinates[0]};${to.coordinates[1]},${to.coordinates[0]}`
-      const profile = mode === 'walking' ? 'routed-foot' : 'routed-bike'
-      const response = await fetch(`https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false`)
-      const result = await response.json() as { code?: string; routes?: { distance?: number; duration?: number; geometry?: { coordinates: [number, number][] } }[] }
-      const first = result.routes?.[0]
-      const geometry = first?.geometry?.coordinates.map(([longitude, latitude]) => [latitude, longitude] as [number, number])
-      if (!response.ok || result.code !== 'Ok' || !first || !geometry?.length) throw new Error('No mapped path was returned.')
-      const distance = first.distance ?? Number.POSITIVE_INFINITY
-      const speedMetersPerSecond = mode === 'walking' ? 1.35 : 4.17
-      return { geometry, distance, duration: first.duration ?? distance / speedMetersPerSecond }
-    }
-    const distanceBetweenCoordinates = (a: [number, number], b: [number, number]) => {
-      const radians = (value: number) => value * Math.PI / 180
-      const [lat1, lon1] = a
-      const [lat2, lon2] = b
-      const dLat = radians(lat2 - lat1)
-      const dLon = radians(lon2 - lon1)
-      const value = Math.sin(dLat / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2
-      return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value))
-    }
-    const inRestrictedArea = (coordinates: [number, number]) => mapFeatures.some((feature) => {
-      if (feature.feature_type !== 'restricted_area') return false
-      if (feature.geometry.type === 'Point' && feature.metadata?.shape === 'circle') {
-        const center: [number, number] = [feature.geometry.coordinates[1], feature.geometry.coordinates[0]]
-        const radius = Number(feature.metadata.radius_meters ?? 140)
-        return distanceBetweenCoordinates(coordinates, center) <= radius
-      }
-      if (feature.geometry.type !== 'Polygon') return false
-      const [lat, lon] = coordinates
-      const ring = feature.geometry.coordinates[0]
-      let inside = false
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [xi, yi] = ring[i]
-        const [xj, yj] = ring[j]
-        if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside
-      }
-      return inside
-    })
-    const crossesRestrictedArea = (path: [number, number][]) => path.some((point, index) => {
-      if (inRestrictedArea(point)) return true
-      const previous = path[index - 1]
-      if (!previous) return false
-      const segmentLength = distanceBetweenCoordinates(previous, point)
-      const samples = Math.ceil(segmentLength / 10)
-      return Array.from({ length: Math.max(0, samples - 1) }, (_, sample) => {
-        const fraction = (sample + 1) / samples
-        return inRestrictedArea([
-          previous[0] + (point[0] - previous[0]) * fraction,
-          previous[1] + (point[1] - previous[1]) * fraction,
-        ])
-      }).some(Boolean)
-    })
-    const haversine = (a: RouteLocation, b: RouteLocation) => {
-      const radians = (value: number) => value * Math.PI / 180
-      const [lat1, lon1] = a.coordinates
-      const [lat2, lon2] = b.coordinates
-      const dLat = radians(lat2 - lat1)
-      const dLon = radians(lon2 - lon1)
-      const value = Math.sin(dLat / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2
-      return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value))
-    }
-
+    const avoidStairs = activeLayers.includes('stairs')
+    const avoidSlopes = activeLayers.includes('slopes')
     setRouteError(`Finding a ${routeMode === 'walking' ? 'walking' : 'Lime device'} route on mapped campus paths…`)
     try {
-      let geometry: [number, number][]
-      let segments: RouteSegment[] | undefined
-      let limeParking: RouteLocation | undefined
-      if (routeMode === 'lime-device' && destination.locationType !== 'lime-parking') {
-        const candidates = parkingLocations.filter((location) => location.locationType === 'lime-parking' && !inRestrictedArea(location.coordinates))
-          .sort((a, b) => (haversine(start, a) + haversine(a, destination)) - (haversine(start, b) + haversine(b, destination)))
-          .slice(0, 6)
-        const routes = await Promise.all(candidates.map(async (parking) => {
-          try {
-            const [device, walk] = await Promise.all([requestRoute(start, parking, 'lime-device'), requestRoute(parking, destination, 'walking')])
-            if (crossesRestrictedArea(device.geometry)) return null
-            return { parking, device, walk, total: device.distance + walk.distance }
-          } catch { return null }
-        }))
-        const selected = routes.filter((route): route is NonNullable<typeof route> => route !== null).sort((a, b) => a.total - b.total)[0]
-        if (!selected) throw new Error('No suitable Lime parking handoff with valid routes was found.')
-        limeParking = selected.parking
-        geometry = [...selected.device.geometry, ...selected.walk.geometry.slice(1)]
-        segments = [
-          { mode: 'lime-device', geometry: selected.device.geometry, distanceMeters: selected.device.distance, durationSeconds: selected.device.duration },
-          { mode: 'walking', geometry: selected.walk.geometry, distanceMeters: selected.walk.distance, durationSeconds: selected.walk.duration },
-        ]
-      } else {
-        const direct = await requestRoute(start, destination, routeMode)
-        geometry = direct.geometry
-        segments = [{ mode: routeMode, geometry, distanceMeters: direct.distance, durationSeconds: direct.duration }]
+      const response = await fetch('/api/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: routeMode, start: start.coordinates, destination: destination.coordinates, avoidStairs, avoidSlopes }),
+      })
+      const result = await response.json() as RoutePlanResponse
+      if (!result.ok) {
+        setRouteError(result.message)
+        return
       }
+      const segments: RouteSegment[] = result.segments
+      const geometry = segments.flatMap((segment, index) => index === 0 ? segment.geometry : segment.geometry.slice(1))
+      const limeParking = result.limeParking
+        ? parkingLocations.find((location) => location.id === result.limeParking?.id) ?? {
+            id: result.limeParking.id,
+            name: result.limeParking.name,
+            address: null,
+            site: null,
+            coordinates: result.limeParking.coordinates,
+            geometry: { type: 'MultiPolygon', coordinates: [] },
+            locationType: 'lime-parking',
+          }
+        : undefined
       const route: Route = { id: crypto.randomUUID(), name: `${start.name} to ${destination.name}`, mode: routeMode, layers: [...activeLayers], accessibleOnly, saved: false, openedAt: Date.now(), start, destination, geometry, segments, limeParking }
       setRouteError('')
       setActiveRoute(route)
-    } catch (error) {
-      setRouteError(error instanceof Error && error.message.includes('handoff')
-        ? 'No suitable Lime parking area with a valid device and walking path was found. Try a nearby destination or walking mode.'
-        : 'Could not find a mapped route right now. Please try again later.')
+    } catch {
+      setRouteError('Could not find a mapped route right now. Please try again later.')
     }
   }
+  const routeFiltersChanged = Boolean(activeRoute && (['stairs', 'slopes'] as Layer[]).some((layer) => activeRoute.layers.includes(layer) !== activeLayers.includes(layer)))
   const openRoute = (route: Route) => {
     const restoredStart = route.start && locations.find((location) => location.id === route.start?.id && location.name === route.start.name)
     const restoredDestination = route.destination && locations.find((location) => location.id === route.destination?.id && location.name === route.destination.name)
@@ -368,7 +296,7 @@ export default function Page() {
         </div>
         <section id="map-filter-panel" className="prototype-filter-panel" aria-label="Map filters" hidden={!showFilters} onKeyDown={(event) => { if (event.key === 'Escape') closeFilters() }}>
           <div className="filter-panel-heading"><div><h2>MAP FILTERS</h2></div><button className="close-filter" onClick={closeFilters} aria-label="Close filters"><X /></button></div>
-          <p className="filter-help">Toggle layers to highlight accessibility details on the map.</p>
+          <p className="filter-help">Toggle layers to highlight accessibility details on the map. Selected Stairs and Slopes are also avoided by walking routes.</p>
           {filters.map((filter) => <button key={filter.id} className={activeLayers.includes(filter.id) ? `filter-option active ${filter.tone}` : `filter-option ${filter.tone}`} onClick={() => toggleLayer(filter.id)} aria-pressed={activeLayers.includes(filter.id)}><span className={`filter-swatch ${filter.tone}`} /><span className="filter-copy"><span className="filter-label">{filter.label}</span><span className="filter-description">{filter.description}</span></span><span className={activeLayers.includes(filter.id) ? 'filter-check checked' : 'filter-check'} aria-hidden="true">{activeLayers.includes(filter.id) ? '✓' : ''}</span></button>)}
         </section>
         <button className="mobile-icon-button" aria-label="Open menu"><Menu /></button>
@@ -395,6 +323,7 @@ export default function Page() {
                   {destinationSuggestionsOpen && matchingLocations(routeDestination).length > 0 && <ul className="route-autocomplete" id="route-destination-options" role="listbox">{matchingLocations(routeDestination).map((location, index) => <li key={location.id}><button id={`destination-option-${index}`} type="button" role="option" aria-selected={index === destinationHighlight} className={index === destinationHighlight ? 'highlighted' : undefined} tabIndex={-1} onMouseEnter={() => setDestinationHighlight(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => { setRouteDestination(location.name); setDestinationSuggestionsOpen(false) }}><span>{location.name}</span>{location.locationType && <small>{location.locationType === 'lime-parking' ? 'Lime parking area' : 'Car parking area'}</small>}</button></li>)}</ul>}
                 </div>
                 {routeError && <p className="route-form-error" role="alert">{routeError}</p>}
+                {!routeError && routeFiltersChanged && <p className="route-form-error" role="status">Stairs or Slopes filters changed. Generate the route again to apply them.</p>}
                 <button type="submit" className="create-route-submit">Generate route</button>
               </form>
               {activeRoute && <RouteEstimate route={activeRoute} />}
