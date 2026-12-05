@@ -691,9 +691,42 @@ summary:focus-visible {
     grid-row: 2;
     display: flex;
     flex-direction: column;
+    min-width: 0;
     min-height: 0;
+    max-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: #8296a3 #edf2f5;
     background: white;
     border-left: 1px solid var(--line);
+  }
+
+  .prototype-sidebar::-webkit-scrollbar {
+    width: 10px;
+  }
+
+  .prototype-sidebar::-webkit-scrollbar-track {
+    background: #edf2f5;
+  }
+
+  .prototype-sidebar::-webkit-scrollbar-thumb {
+    background: #8296a3;
+    border: 2px solid #edf2f5;
+    border-radius: 8px;
+  }
+
+  .prototype-sidebar::-webkit-scrollbar-thumb:hover {
+    background: #596f7d;
+  }
+
+  /* Keep one scroll owner for the desktop information panel. */
+  .prototype-sidebar .routes-sheet,
+  .prototype-sidebar .route-list-scroll {
+    overflow: visible;
+    max-height: none;
   }
 
   .prototype-intro {
@@ -1766,4 +1799,10 @@ summary:focus-visible {
   .legend-copy small {
     font-size: 11px;
   }
+}
+
+/* Keyboard-only proxy for line features: the path itself remains visible and interactive. */
+.map-feature-focus-proxy {
+  opacity: 0;
+  pointer-events: none;
 }

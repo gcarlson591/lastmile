@@ -17,9 +17,9 @@ type MapAction = { type: 'zoom-in' | 'zoom-out' | 'locate'; id: number }
 type RouteMode = 'walking' | 'lime-device'
 type RouteLocation = Building & { locationType?: 'lime-parking' | 'parking' }
 type RouteSegment = { mode: RouteMode; geometry: [number, number][]; distanceMeters?: number; durationSeconds?: number }
-type Route = { id: string; name: string; mode: RouteMode; layers: Layer[]; accessibleOnly: boolean; saved: boolean; openedAt: number; start?: RouteLocation; destination?: RouteLocation; geometry?: [number, number][]; segments?: RouteSegment[]; limeParking?: RouteLocation }
+type Route = { id: string; name: string; mode: RouteMode; layers: Layer[]; accessibleOnly: boolean; saved: boolean; openedAt: number; start?: RouteLocation; destination?: RouteLocation; geometry?: [number, number][]; segments?: RouteSegment[]; limeParking?: RouteLocation; limeParkingStart?: RouteLocation }
 type RoutePlanResponse =
-  | { ok: true; segments: Required<RouteSegment>[]; limeParking: { id: string; name: string; coordinates: [number, number] } | null }
+  | { ok: true; segments: Required<RouteSegment>[]; limeParking: { id: string; name: string; coordinates: [number, number] } | null; limeParkingStart?: { id: string; name: string; coordinates: [number, number] } | null }
   | { ok: false; reason: string; message: string }
 const ROUTES_STORAGE_KEY = 'lastmile-routes-v1'
 
@@ -240,7 +240,18 @@ export default function Page() {
             locationType: 'lime-parking',
           }
         : undefined
-      const route: Route = { id: crypto.randomUUID(), name: `${start.name} to ${destination.name}`, mode: routeMode, layers: [...activeLayers], accessibleOnly, saved: false, openedAt: Date.now(), start, destination, geometry, segments, limeParking }
+      const limeParkingStart = result.limeParkingStart
+        ? parkingLocations.find((location) => location.id === result.limeParkingStart?.id) ?? {
+            id: result.limeParkingStart.id,
+            name: result.limeParkingStart.name,
+            address: null,
+            site: null,
+            coordinates: result.limeParkingStart.coordinates,
+            geometry: { type: 'MultiPolygon', coordinates: [] },
+            locationType: 'lime-parking' as const,
+          }
+        : undefined
+      const route: Route = { id: crypto.randomUUID(), name: `${start.name} to ${destination.name}`, mode: routeMode, layers: [...activeLayers], accessibleOnly, saved: false, openedAt: Date.now(), start, destination, geometry, segments, limeParking, limeParkingStart }
       setRouteError('')
       setActiveRoute(route)
     } catch {

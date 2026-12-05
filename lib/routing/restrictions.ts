@@ -21,6 +21,7 @@ export type LimeParkingSpot = { id: string; name: string; coordinates: LatLng }
 export type RestrictionData = {
   noGoZones: NoGoZone[]
   stairPoints: Vec[]
+  stairLines: Vec[][]
   slopeLines: Vec[][]
   limeParking: LimeParkingSpot[]
   signature: string
@@ -56,7 +57,7 @@ function toNoGoZone(feature: MapFeature): NoGoZone | null {
   }
 
   if (geometry.type === 'Point') {
-    const radius = Number(feature.metadata?.radius_meters ?? 50)
+    const radius = Number(feature.metadata?.radius_meters ?? 140)
     const center = projectLngLat(geometry.coordinates)
     return {
       kind: 'circle',
@@ -74,6 +75,7 @@ function toNoGoZone(feature: MapFeature): NoGoZone | null {
 export function buildRestrictionData(features: MapFeature[]): RestrictionData {
   const noGoZones: NoGoZone[] = []
   const stairPoints: Vec[] = []
+  const stairLines: Vec[][] = []
   const slopeLines: Vec[][] = []
   const limeCandidates: LimeParkingSpot[] = []
 
@@ -85,7 +87,7 @@ export function buildRestrictionData(features: MapFeature[]): RestrictionData {
       if (feature.geometry.type === 'Point') {
         stairPoints.push(projectLngLat(feature.geometry.coordinates))
       } else if (feature.geometry.type === 'LineString') {
-        stairPoints.push(...feature.geometry.coordinates.map(projectLngLat))
+        stairLines.push(feature.geometry.coordinates.map(projectLngLat))
       }
     } else if (feature.feature_type === 'slope' && feature.geometry.type === 'LineString') {
       slopeLines.push(feature.geometry.coordinates.map(projectLngLat))
@@ -104,7 +106,7 @@ export function buildRestrictionData(features: MapFeature[]): RestrictionData {
     .sort()
     .join('|')
 
-  return { noGoZones, stairPoints, slopeLines, limeParking, signature }
+  return { noGoZones, stairPoints, stairLines, slopeLines, limeParking, signature }
 }
 
 export function projectLatLng([lat, lon]: LatLng): Vec {

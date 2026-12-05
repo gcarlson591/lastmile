@@ -15,7 +15,8 @@ export const RESTRICT_SLOPE = 2
 export const RESTRICT_NO_GO = 4
 
 const GRID_CELL_METERS = 25
-const STAIR_MATCH_METERS = 3
+const STAIR_MATCH_METERS = 1.5
+const STAIR_SAMPLE_SPACING_METERS = 1
 const SLOPE_MATCH_METERS = 3
 const SLOPE_SAMPLE_SPACING_METERS = 2
 const SLOPE_MIN_ALIGNMENT = Math.cos((30 * Math.PI) / 180)
@@ -180,18 +181,37 @@ function classifyEdges(graph: BaseGraph, restrictions: RestrictionData): Uint8Ar
     if (graph.edgeFlags[edge] & FLAG_STEPS) result[edge] |= RESTRICT_STAIRS
   }
 
-  // Mapped stair points usually sit on an OSM "steps" way. If not, every path
-  // segment passing through the mapped stairway is treated as stairs.
+  // Match the complete mapped stair geometry against the path network.
+  // Older logic reduced stair LineStrings to their vertices and, when it found
+  // any nearby OSM steps edge, skipped the remaining nearby edges. That left
+  // gaps where a stair connection was not itself tagged highway=steps.
   for (const stair of restrictions.stairPoints) {
-    const nearby: number[] = []
-    let onMappedSteps = false
     forEachInRadius(graph.edgeGrid, stair, STAIR_MATCH_METERS, (edge) => {
       const [p, q] = endpoints(edge)
-      if (pointSegmentProjection(stair, p, q).distance > STAIR_MATCH_METERS) return
-      nearby.push(edge)
-      if (graph.edgeFlags[edge] & FLAG_STEPS) onMappedSteps = true
+      if (pointSegmentProjection(stair, p, q).distance <= STAIR_MATCH_METERS) {
+        result[edge] |= RESTRICT_STAIRS
+      }
     })
-    if (!onMappedSteps) for (const edge of nearby) result[edge] |= RESTRICT_STAIRS
+  }
+
+  for (const line of restrictions.stairLines) {
+    for (let i = 1; i < line.length; i++) {
+      const start = line[i - 1]
+      const end = line[i]
+      const length = distance(start, end)
+      const samples = Math.max(1, Math.ceil(length / STAIR_SAMPLE_SPACING_METERS))
+      for (let sampleIndex = 0; sampleIndex <= samples; sampleIndex++) {
+        const t = sampleIndex / samples
+        const sample: Vec = [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t]
+        forEachInRadius(graph.edgeGrid, sample, STAIR_MATCH_METERS, (edge) => {
+          const [p, q] = endpoints(edge)
+          const projection = pointSegmentProjection(sample, p, q)
+          if (projection.distance <= STAIR_MATCH_METERS && projection.t >= 0 && projection.t <= 1) {
+            result[edge] |= RESTRICT_STAIRS
+          }
+        })
+      }
+    }
   }
 
   // A path segment is a steep slope when a mapped slope line runs alongside
@@ -236,4 +256,31 @@ export function getRoutingGraph(restrictions: RestrictionData): RoutingGraph {
   const base = getBaseGraph()
   routingGraph = { ...base, restrictions, edgeRestrictions: classifyEdges(base, restrictions) }
   return routingGraph
+}
+
+// Access connectors are drawn as straight segments from the requested point
+// to the selected graph node. Check them against the already-classified path
+// edges too, so an OSM `steps` edge cannot be bypassed by a short connector.
+export function connectorTouchesRestriction(
+  graph: RoutingGraph,
+  start: Vec,
+  end: Vec,
+  restrictionMask: number,
+  clearanceMeters = 3,
+) {
+  const length = distance(start, end)
+  const samples = Math.max(1, Math.ceil(length / 1))
+  for (let sampleIndex = 0; sampleIndex <= samples; sampleIndex++) {
+    const t = sampleIndex / samples
+    const sample: Vec = [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t]
+    let found = false
+    forEachInRadius(graph.edgeGrid, sample, clearanceMeters, (edge) => {
+      if (found || !(graph.edgeRestrictions[edge] & restrictionMask)) return
+      const a = graph.xy[graph.edgeA[edge]]
+      const b = graph.xy[graph.edgeB[edge]]
+      if (pointSegmentProjection(sample, a, b).distance <= clearanceMeters) found = true
+    })
+    if (found) return true
+  }
+  return false
 }

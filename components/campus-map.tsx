@@ -38,6 +38,7 @@ type Route = {
   geometry?: [number, number][]
   segments?: { mode: 'walking' | 'lime-device'; geometry: [number, number][] }[]
   limeParking?: Building
+  limeParkingStart?: Building
 }
 
 type CampusMapProps = {
@@ -50,11 +51,12 @@ type CampusMapProps = {
   buildings: Building[]
 }
 
-type FeatureLayer = MapLayer | 'buildings'
+type FeatureLayer = MapLayer | 'buildings' | 'destination' | 'route-start' | 'route-segment' | 'route-transition'
 
 type FocusableFeatureMarker = {
   marker: L.Marker
   bounds: L.LatLngBounds
+  anchor: L.LatLng
   layer: FeatureLayer
 }
 
@@ -85,7 +87,7 @@ const overlaysRef = useRef<Record<MapLayer, L.LayerGroup>>({
 
   const locationMarkerRef = useRef<L.CircleMarker | null>(null)
   const routeLayerRef = useRef<L.LayerGroup | null>(null)
-  const transitionMarkerRef = useRef<L.CircleMarker | null>(null)
+  const transitionMarkerRef = useRef<L.Layer | null>(null)
   const transitionMarkerHiddenRef = useRef(false)
   const destinationMarkerRef = useRef<L.Marker | null>(null)
   const locationWatchRef = useRef<number | null>(null)
@@ -98,34 +100,50 @@ const overlaysRef = useRef<Record<MapLayer, L.LayerGroup>>({
   // Update which feature markers can receive keyboard focus.
   const updateFocusableMarkers = () => {
     const map = leafletRef.current
-
     if (!map) return
 
     const visibleBounds = map.getBounds()
 
-    featureMarkersRef.current.forEach(({ marker, layer }) => {
+    featureMarkersRef.current.forEach(({ marker, bounds, anchor, layer }) => {
       const element = marker.getElement()
-
       if (!element) return
 
       const layerIsVisible =
         layer === 'buildings'
-          ? buildingLayerRef.current !== null &&
-          map.hasLayer(buildingLayerRef.current)
-          : map.hasLayer(overlaysRef.current[layer])
+          ? buildingLayerRef.current !== null && map.hasLayer(buildingLayerRef.current)
+          : layer === 'destination'
+            ? destinationMarkerRef.current === marker && map.hasLayer(marker)
+            : layer === 'route-start' || layer === 'route-segment'
+              ? routeLayerRef.current !== null && map.hasLayer(routeLayerRef.current)
+              : layer === 'route-transition'
+                ? transitionMarkerRef.current !== null && map.hasLayer(transitionMarkerRef.current)
+                : map.hasLayer(overlaysRef.current[layer])
 
-      // Check the actual keyboard marker position, not the
-      // geographic bounds of the building or feature.
-      const featureIsVisible = visibleBounds.contains(
-        marker.getLatLng(),
-      )
-
+      // Check the full feature extent, not just its representative marker.
+      // Partially visible lines and areas remain reachable from the keyboard.
+      const featureIsVisible = bounds.intersects(visibleBounds)
       const shouldBeFocusable = layerIsVisible && featureIsVisible
 
-      element.setAttribute(
-        'tabindex',
-        shouldBeFocusable ? '0' : '-1',
-      )
+      if (shouldBeFocusable && !visibleBounds.contains(anchor)) {
+        const featureSouthWest = bounds.getSouthWest()
+        const featureNorthEast = bounds.getNorthEast()
+        const viewSouthWest = visibleBounds.getSouthWest()
+        const viewNorthEast = visibleBounds.getNorthEast()
+        const south = Math.max(featureSouthWest.lat, viewSouthWest.lat)
+        const west = Math.max(featureSouthWest.lng, viewSouthWest.lng)
+        const north = Math.min(featureNorthEast.lat, viewNorthEast.lat)
+        const east = Math.min(featureNorthEast.lng, viewNorthEast.lng)
+        marker.setLatLng([(south + north) / 2, (west + east) / 2])
+      } else if (!shouldBeFocusable || visibleBounds.contains(anchor)) {
+        marker.setLatLng(anchor)
+      }
+
+      element.setAttribute('tabindex', shouldBeFocusable ? '0' : '-1')
+
+      // If this feature is already focused, leave DOM focus in place while
+      // removing it from subsequent Tab sequences. This lets Tab and
+      // Shift+Tab continue from the same position without jumping elsewhere.
+      // (Changing tabindex does not blur an already-focused element.)
     })
   }
 
@@ -255,6 +273,7 @@ const overlaysRef = useRef<Record<MapLayer, L.LayerGroup>>({
       buildingMarkers.push({
         marker,
         bounds: buildingBounds,
+        anchor: marker.getLatLng(),
         layer: 'buildings',
       })
     })
@@ -264,7 +283,7 @@ const overlaysRef = useRef<Record<MapLayer, L.LayerGroup>>({
     // Add the building markers to the shared focus-management list.
     featureMarkersRef.current = [
       ...featureMarkersRef.current.filter(
-        (item) => item.layer !== 'buildings',
+        (item) => item.layer !== 'buildings' && item.layer !== 'destination' && item.layer !== 'route-start' && item.layer !== 'route-segment' && item.layer !== 'route-transition',
       ),
       ...buildingMarkers,
     ]
@@ -450,21 +469,31 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
       const addFeatureMarker = (
         position: L.LatLngExpression,
         bounds: L.LatLngBounds,
+        keyboardProxyOnly = false,
       ) => {
-        const marker = createSymbolMarker(
-          L,
-          position,
-          symbol,
-          tooltip,
-        )
+        const marker = keyboardProxyOnly
+          ? L.marker(position, {
+              icon: L.divIcon({
+                className: 'map-feature-focus-proxy',
+                html: '<span aria-hidden="true"></span>',
+                iconSize: [1, 1],
+                iconAnchor: [0, 0],
+              }),
+              interactive: true,
+              keyboard: false,
+            }).bindTooltip(tooltip)
+          : createSymbolMarker(L, position, symbol, tooltip)
 
         marker.addTo(group)
 
         featureMarkers.push({
           marker,
           bounds,
+          anchor: marker.getLatLng(),
           layer: layerName,
         })
+
+        return marker
       }
 
       if (geometry.type === 'Point') {
@@ -520,13 +549,36 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
 
         hideShapeFromScreenReader(line)
 
-        // Add a symbol marker at the approximate midpoint of the line. Commented out for now
-        // because the symbols for inclines are overwhelming
-        // if (positions.length > 0) {
-        //   const middle = positions[Math.floor(positions.length / 2)]
-
-        //   addFeatureMarker(middle, line.getBounds())
-        // }
+        // Keep the SVG path mouse/touch interactive, but represent it in the
+        // keyboard Tab order with a proxy that follows its visible bounds.
+        if (positions.length > 0) {
+          const middle = positions[Math.floor((positions.length - 1) / 2)]
+          const focusProxy = addFeatureMarker(middle, line.getBounds(), true)
+          let proxyElement: HTMLElement | null = null
+          const highlightLine = () => {
+            line.setStyle({ weight: 10, opacity: 1 })
+            line.openTooltip()
+          }
+          const resetLine = () => {
+            line.setStyle({ weight: 7, opacity: 0.85 })
+            line.closeTooltip()
+          }
+          focusProxy.on('add', () => {
+            proxyElement = focusProxy.getElement()
+            if (!proxyElement) return
+            proxyElement.setAttribute('aria-label', tooltip)
+            proxyElement.setAttribute('tabindex', '-1')
+            proxyElement.removeAttribute('role')
+            proxyElement.addEventListener('focus', highlightLine)
+            proxyElement.addEventListener('blur', resetLine)
+          })
+          focusProxy.on('remove', () => {
+            proxyElement?.removeEventListener('focus', highlightLine)
+            proxyElement?.removeEventListener('blur', resetLine)
+            proxyElement = null
+            resetLine()
+          })
+        }
       }
 
       if (geometry.type === 'Polygon') {
@@ -563,7 +615,7 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
 
     // Preserve the building markers when accessibility features reload.
     const buildingMarkers = featureMarkersRef.current.filter(
-      (item) => item.layer === 'buildings',
+      (item) => item.layer === 'buildings' || item.layer === 'destination' || item.layer === 'route-start' || item.layer === 'route-segment' || item.layer === 'route-transition',
     )
 
     featureMarkersRef.current = [
@@ -591,6 +643,7 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
 
     destinationMarkerRef.current?.removeFrom(map)
     destinationMarkerRef.current = null
+    featureMarkersRef.current = featureMarkersRef.current.filter((item) => item.layer !== 'destination')
 
     if (destination) {
       map.flyTo(
@@ -600,7 +653,7 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
       )
 
       const destinationMarker = L.marker(destination.coordinates, {
-        keyboard: true,
+        keyboard: false,
         icon: L.divIcon({
           className: 'destination-marker-icon',
           html: '<span aria-hidden="true"></span>',
@@ -608,7 +661,7 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
           iconAnchor: [18, 38],
         }),
       }).bindTooltip(destination.name, {
-        permanent: true,
+        permanent: false,
         direction: 'top',
       })
 
@@ -619,11 +672,17 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
         markerElement.removeAttribute('role')
         markerElement.removeAttribute('aria-roledescription')
         markerElement.setAttribute('aria-label', `Destination: ${destination.name}`)
-        markerElement.setAttribute('tabindex', '0')
+        markerElement.setAttribute('tabindex', '-1')
       }
 
       destinationMarkerRef.current = destinationMarker
-      destinationMarker.openTooltip()
+      featureMarkersRef.current.push({
+        marker: destinationMarker,
+        bounds: L.latLngBounds(destination.coordinates, destination.coordinates),
+        anchor: destinationMarker.getLatLng(),
+        layer: 'destination',
+      })
+      updateFocusableMarkers()
     }
   }, [mapReady, destination])
 
@@ -636,16 +695,70 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
 
     routeLayerRef.current?.removeFrom(map)
     routeLayerRef.current = null
+    featureMarkersRef.current = featureMarkersRef.current.filter((item) => item.layer !== 'route-start' && item.layer !== 'route-segment' && item.layer !== 'route-transition')
     transitionMarkerRef.current?.removeFrom(map)
     transitionMarkerRef.current = null
     transitionMarkerHiddenRef.current = false
 
     if (route?.geometry?.length && route.start && route.destination) {
       const routeLayers: L.Layer[] = []
+      const routeFocusableMarkers: FocusableFeatureMarker[] = []
+      const transitionFocusableMarkers: FocusableFeatureMarker[] = []
+      const addRouteFocusProxy = (
+        position: L.LatLngExpression,
+        bounds: L.LatLngBounds,
+        label: string,
+        layer: 'route-start' | 'route-segment' | 'route-transition',
+        targetLayers: L.Layer[],
+        onFocus?: () => void,
+        onBlur?: () => void,
+      ) => {
+        const proxy = L.marker(position, {
+          icon: L.divIcon({
+            className: 'map-feature-focus-proxy',
+            html: '<span aria-hidden="true"></span>',
+            iconSize: [1, 1],
+            iconAnchor: [0, 0],
+          }),
+          interactive: true,
+          keyboard: false,
+        }).bindTooltip(label)
+        let element: HTMLElement | null = null
+        proxy.on('add', () => {
+          element = proxy.getElement()
+          if (!element) return
+          element.setAttribute('aria-label', label)
+          element.setAttribute('tabindex', '-1')
+          element.removeAttribute('role')
+          if (onFocus) element.addEventListener('focus', onFocus)
+          if (onBlur) element.addEventListener('blur', onBlur)
+        })
+        proxy.on('remove', () => {
+          if (onFocus) element?.removeEventListener('focus', onFocus)
+          if (onBlur) element?.removeEventListener('blur', onBlur)
+          element = null
+          onBlur?.()
+        })
+        targetLayers.push(proxy)
+        const entry = { marker: proxy, bounds, anchor: proxy.getLatLng(), layer }
+        if (layer === 'route-transition') transitionFocusableMarkers.push(entry)
+        else routeFocusableMarkers.push(entry)
+        return proxy
+      }
       const segments = route.segments ?? [{ mode: route.mode ?? 'walking', geometry: route.geometry }]
+      const walkingSegmentCount = segments.filter((segment) => segment.mode === 'walking').length
+      let walkingSegmentIndex = 0
       segments.forEach((segment) => {
         const isLimeRoute = segment.mode === 'lime-device'
-        const tooltip = isLimeRoute ? 'Lime device route on mapped bike paths' : 'Walking route to destination'
+        const tooltip = isLimeRoute
+          ? 'Lime device route on mapped bike paths'
+          : walkingSegmentCount > 1
+            ? walkingSegmentIndex++ === 0
+              ? 'Initial walking route to Lime parking'
+              : 'Final walking route from Lime parking to destination'
+            : route.limeParking
+              ? 'Walking route from Lime parking to destination'
+              : 'Walking route to destination'
         const lineStyle = isLimeRoute ? {} : { dashArray: '12 10' }
 
         routeLayers.push(L.polyline(segment.geometry, {
@@ -656,25 +769,84 @@ const layerGroups: Record<MapLayer, L.LayerGroup> = {
           lineJoin: 'round',
           ...lineStyle,
         }))
-        routeLayers.push(L.polyline(segment.geometry, {
+        const routeLine = L.polyline(segment.geometry, {
           color: '#000000',
           weight: 5,
           opacity: 1,
           lineCap: 'round',
           lineJoin: 'round',
           ...lineStyle,
-        }).bindTooltip(tooltip, { sticky: true }))
+        }).bindTooltip(tooltip, { sticky: true })
+        routeLayers.push(routeLine)
+        if (segment.geometry.length > 0) {
+          const middle = segment.geometry[Math.floor((segment.geometry.length - 1) / 2)]
+          addRouteFocusProxy(
+            middle,
+            routeLine.getBounds(),
+            tooltip,
+            'route-segment',
+            routeLayers,
+            () => { routeLine.setStyle({ weight: 8, opacity: 1 }); routeLine.openTooltip() },
+            () => { routeLine.setStyle({ weight: 5, opacity: 1 }); routeLine.closeTooltip() },
+          )
+        }
       })
       routeLayers.push(
         L.circleMarker(route.start.coordinates, { radius: 8, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Route start: ${route.start.name}`),
         L.circleMarker(route.destination.coordinates, { radius: 8, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Destination: ${route.destination.name}`),
       )
+      const routeStartCircle = routeLayers[routeLayers.length - 2] as L.CircleMarker
+      addRouteFocusProxy(
+        route.start.coordinates,
+        L.latLngBounds(route.start.coordinates, route.start.coordinates),
+        `Route start: ${route.start.name}`,
+        'route-start',
+        routeLayers,
+        () => routeStartCircle.openTooltip(),
+        () => routeStartCircle.closeTooltip(),
+      )
+      const transitionMarkers: L.Layer[] = []
+      if (route.limeParkingStart) {
+        const label = `Initial Lime parking area and route transition: ${route.limeParkingStart.name}`
+        const circle = L.circleMarker(route.limeParkingStart.coordinates, { radius: 9, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(label)
+        transitionMarkers.push(circle)
+        addRouteFocusProxy(
+          route.limeParkingStart.coordinates,
+          L.latLngBounds(route.limeParkingStart.coordinates, route.limeParkingStart.coordinates),
+          label,
+          'route-transition',
+          transitionMarkers,
+          () => circle.openTooltip(),
+          () => circle.closeTooltip(),
+        )
+      }
       if (route.limeParking) {
-        transitionMarkerRef.current = L.circleMarker(route.limeParking.coordinates, { radius: 10, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`Selected Lime parking area and route transition: ${route.limeParking.name}`, { permanent: true, direction: 'top' })
+        const label = `Destination-side Lime parking area and route transition: ${route.limeParking.name}`
+        const circle = L.circleMarker(route.limeParking.coordinates, { radius: 9, color: '#000', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(label)
+        transitionMarkers.push(circle)
+        addRouteFocusProxy(
+          route.limeParking.coordinates,
+          L.latLngBounds(route.limeParking.coordinates, route.limeParking.coordinates),
+          label,
+          'route-transition',
+          transitionMarkers,
+          () => circle.openTooltip(),
+          () => circle.closeTooltip(),
+        )
+      }
+      if (transitionMarkers.length) {
+        transitionMarkerRef.current = L.layerGroup(transitionMarkers)
         if (!transitionMarkerHiddenRef.current) transitionMarkerRef.current.addTo(map)
       }
       routeLayerRef.current = L.layerGroup(routeLayers).addTo(map)
+      featureMarkersRef.current.push(...routeFocusableMarkers)
+      if (transitionMarkerRef.current && map.hasLayer(transitionMarkerRef.current)) {
+        featureMarkersRef.current.push(...transitionFocusableMarkers)
+      }
+      updateFocusableMarkers()
       map.fitBounds(L.latLngBounds(route.geometry).pad(0.22), { maxZoom: 17 })
+    } else {
+      updateFocusableMarkers()
     }
   }, [mapReady, route])
 
